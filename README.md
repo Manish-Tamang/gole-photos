@@ -12,6 +12,7 @@
   <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white">
   <img alt="Sanity" src="https://img.shields.io/badge/Sanity-F03E2F?style=flat-square&logo=sanity&logoColor=white">
   <img alt="Mux Player" src="https://img.shields.io/badge/Mux_Player-FA50B5?style=flat-square&logo=mux&logoColor=white">
+  <img alt="Material Symbols" src="https://img.shields.io/badge/Material_Symbols-4285F4?style=flat-square&logo=materialdesign&logoColor=white">
   <img alt="WebCrypto" src="https://img.shields.io/badge/WebCrypto-AES--256--GCM-2F855A?style=flat-square">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square"></a>
 </p>
@@ -20,6 +21,7 @@ Photos and videos are encrypted in your browser before upload and stored as ciph
 
 ## Features
 
+- **100 GB free.** Sanity's Free plan includes 100 GB of asset storage and 100 GB of bandwidth a month, with no card needed. Each photo or video uses one of its 10,000 documents.
 - **End-to-end encrypted.** Argon2id passphrase, a random AES-256-GCM key per file, nothing readable leaves the browser.
 - **Photos and videos.** Up to 2 GB per file, uploaded in 3 MiB encrypted chunks, played with Mux Player (tracking off).
 - **Familiar library.** Justified-rows timeline by capture date (EXIF and MP4 headers), memories, favorites, videos, multi-select and a full-screen viewer.
@@ -65,4 +67,4 @@ The full format and threat model are in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Icons are [Material Symbols](https://fonts.google.com/icons) by Google, under the Apache License 2.0.

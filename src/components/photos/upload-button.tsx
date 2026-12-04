@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ChangeEvent } from 'react'
-import { FolderUp, ImageUp, Plus } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { IconButton } from '#/components/ui/icon-button'
 import { Menu } from '#/components/ui/menu'
 
@@ -22,12 +22,12 @@ export function UploadButton({ onFiles }: { onFiles: (files: File[]) => void }) 
       <Menu
         trigger={({ toggle }) => (
           <IconButton label="Upload" onClick={toggle}>
-            <Plus className="size-6" />
+            <Icon name="add" className="size-6" />
           </IconButton>
         )}
         items={[
-          { label: 'Photos & videos', icon: <ImageUp className="size-5" />, onSelect: () => files.current?.click() },
-          { label: 'Folder', icon: <FolderUp className="size-5" />, onSelect: () => folder.current?.click() },
+          { label: 'Photos & videos', icon: <Icon name="add_photo_alternate" className="size-5" />, onSelect: () => files.current?.click() },
+          { label: 'Folder', icon: <Icon name="drive_folder_upload" className="size-5" />, onSelect: () => folder.current?.click() },
         ]}
       />
       <input ref={files} type="file" accept="image/*,video/*" multiple className="sr-only" tabIndex={-1} onChange={pick} />

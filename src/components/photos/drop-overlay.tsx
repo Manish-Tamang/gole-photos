@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ImageUp } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
 
@@ -45,7 +45,7 @@ export function DropOverlay({ onFiles }: { onFiles: (files: File[]) => void }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-scrim/60 backdrop-blur-[2px]">
       <div className="grid place-items-center gap-3 rounded-3xl border-2 border-dashed border-brand bg-raised px-16 py-12 text-center shadow-2xl">
-        <ImageUp className="size-10 text-brand" />
+        <Icon name="add_photo_alternate" className="size-10 text-brand" />
         <p className="text-lg font-medium">Drop photos and videos to back up</p>
         <p className="text-sm text-muted">Encrypted in this tab before anything is uploaded</p>
       </div>

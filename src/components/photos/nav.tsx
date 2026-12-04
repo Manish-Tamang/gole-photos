@@ -1,18 +1,18 @@
 import { Link } from '@tanstack/react-router'
-import { Image, PlayCircle, Star, type LucideIcon } from 'lucide-react'
+import { Icon, type IconName } from '#/components/ui/icon'
 import { cn } from '#/lib/cn'
 import type { View } from '#/lib/views'
 
-const items: Array<{ view: View; label: string; icon: LucideIcon }> = [
-  { view: 'photos', label: 'Photos', icon: Image },
-  { view: 'favorites', label: 'Favorites', icon: Star },
-  { view: 'videos', label: 'Videos', icon: PlayCircle },
+const items: Array<{ view: View; label: string; icon: IconName; activeIcon: IconName }> = [
+  { view: 'photos', label: 'Photos', icon: 'image', activeIcon: 'image_fill' },
+  { view: 'favorites', label: 'Favorites', icon: 'star', activeIcon: 'star_fill' },
+  { view: 'videos', label: 'Videos', icon: 'play_circle', activeIcon: 'play_circle_fill' },
 ]
 
 export function Nav({ view, layout }: { view: View; layout: 'vertical' | 'horizontal' }) {
   return (
     <nav className={layout === 'vertical' ? 'grid gap-0.5' : 'flex gap-2 overflow-x-auto px-4 pb-3'}>
-      {items.map(({ view: target, label, icon: Icon }) => {
+      {items.map(({ view: target, label, icon, activeIcon }) => {
         const active = target === view
         return (
           <Link
@@ -27,7 +27,7 @@ export function Nav({ view, layout }: { view: View; layout: 'vertical' | 'horizo
               layout === 'horizontal' && active && 'border-transparent',
             )}
           >
-            <Icon className={cn('size-5', layout === 'horizontal' && 'hidden')} />
+            <Icon name={active ? activeIcon : icon} className={cn('size-6', layout === 'horizontal' && 'hidden')} />
             {label}
           </Link>
         )

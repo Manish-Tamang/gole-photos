@@ -1,5 +1,5 @@
 import { memo, useRef } from 'react'
-import { Check, ImageOff, Play, Star } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { useInView } from '#/hooks/use-in-view'
 import { useThumbnail } from '#/hooks/use-thumbnail'
 import { cn } from '#/lib/cn'
@@ -38,7 +38,7 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
           <div className="size-full animate-pulse bg-hover" />
         ) : (
           <div className="grid size-full place-items-center text-muted">
-            <ImageOff className="size-5" />
+            <Icon name="hide_image" className="size-5" />
           </div>
         )}
       </div>
@@ -51,11 +51,11 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
       {isVideo(photo) ? (
         <span className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 text-[12px] font-medium text-white tabular-nums drop-shadow">
           {photo.meta.duration ? formatDuration(photo.meta.duration) : null}
-          <Play className="size-4 fill-current" />
+          <Icon name="play_arrow_fill" className="size-4" />
         </span>
       ) : null}
       {photo.flags.favorite ? (
-        <Star className="pointer-events-none absolute bottom-2 left-2 size-4 fill-white text-white drop-shadow" />
+        <Icon name="star_fill" className="pointer-events-none absolute bottom-2 left-2 size-4 text-white drop-shadow" />
       ) : null}
       <button
         type="button"
@@ -73,7 +73,7 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
           !selected && (selecting ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'),
         )}
       >
-        <Check className="size-4" strokeWidth={3} />
+        <Icon name="check" className="size-4" />
       </button>
     </div>
   )

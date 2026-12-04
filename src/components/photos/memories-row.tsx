@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { useInView } from '#/hooks/use-in-view'
 import { useThumbnail } from '#/hooks/use-thumbnail'
 import type { Memory } from '#/lib/memories'
@@ -53,7 +53,7 @@ export function MemoriesRow({ memories, onOpen }: MemoriesRowProps) {
           onClick={() => scroll(-1)}
           className="absolute top-1/2 -left-4 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-raised text-ink shadow-lg ring-1 ring-line"
         >
-          <ChevronLeft className="size-5" />
+          <Icon name="chevron_left" className="size-5" />
         </button>
       )}
       {edges.end ? null : (
@@ -63,7 +63,7 @@ export function MemoriesRow({ memories, onOpen }: MemoriesRowProps) {
           onClick={() => scroll(1)}
           className="absolute top-1/2 -right-4 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-brand text-on-brand shadow-lg"
         >
-          <ChevronRight className="size-5" />
+          <Icon name="chevron_right" className="size-5" />
         </button>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { CheckCircle2, Circle } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { cn } from '#/lib/cn'
 import { aspectRatio, groupByMonth } from '#/lib/group'
 import type { DecryptedItem } from '#/lib/vault/decrypt'
@@ -57,7 +57,7 @@ export function Timeline({ photos, selected, onOpen, onToggle, onSelectMany }: T
                         : 'w-0 overflow-hidden text-muted opacity-0 group-hover/day:w-5 group-hover/day:opacity-100 focus-visible:w-5 focus-visible:opacity-100',
                     )}
                   >
-                    {all ? <CheckCircle2 className="size-5" /> : <Circle className="size-5" />}
+                    {all ? <Icon name="check_circle_fill" className="size-5" /> : <Icon name="radio_button_unchecked" className="size-5" />}
                   </button>
                   <h3 className="text-sm font-medium tracking-normal">{day.label}</h3>
                 </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { cn } from '#/lib/cn'
 
 type DialogProps = {
@@ -41,7 +41,7 @@ export function Dialog({ open, onClose, label, className, dismissible = true, ch
             aria-label="Close"
             className="absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-ink"
           >
-            <X className="size-4" />
+            <Icon name="close" className="size-4" />
           </button>
           ) : null}
           {children}

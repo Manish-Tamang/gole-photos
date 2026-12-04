@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Info, Star, Trash2, X } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { useElementSize } from '#/hooks/use-element-size'
 import { useObjectUrl } from '#/hooks/use-object-url'
 import { useThumbnail } from '#/hooks/use-thumbnail'
@@ -51,11 +51,11 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
         <Stage key={photo.item.id} photo={photo} />
         <div className="absolute inset-x-0 top-0 flex items-center gap-1 bg-linear-to-b from-scrim/70 to-transparent p-2 pb-8">
           <IconButton label="Back" tone="overlay" onClick={onClose}>
-            <ArrowLeft className="size-6" />
+            <Icon name="arrow_back" className="size-6" />
           </IconButton>
           <div className="ml-auto flex items-center gap-1">
             <IconButton label="Info" tone="overlay" onClick={() => setShowInfo((value) => !value)} aria-pressed={showInfo}>
-              <Info className="size-5" />
+              <Icon name="info" className="size-5" />
             </IconButton>
             <IconButton
               label={favorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -63,11 +63,11 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
               aria-pressed={favorite}
               onClick={() => onFavorite(photo, !favorite)}
             >
-              <Star className={cn('size-5', favorite && 'fill-current')} />
+              <Icon name={favorite ? 'star_fill' : 'star'} className="size-5" />
             </IconButton>
             <DownloadButton photo={photo} />
             <IconButton label="Delete" tone="overlay" onClick={() => onDelete(photo)}>
-              <Trash2 className="size-5" />
+              <Icon name="delete" className="size-5" />
             </IconButton>
           </div>
         </div>
@@ -78,7 +78,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
             className="absolute top-1/2 left-3 size-12 -translate-y-1/2 bg-scrim/40 opacity-0 transition-opacity group-hover/stage:opacity-100 focus-visible:opacity-100"
             onClick={() => onIndex(index - 1)}
           >
-            <ChevronLeft className="size-7" />
+            <Icon name="chevron_left" className="size-7" />
           </IconButton>
         ) : null}
         {hasNext ? (
@@ -88,7 +88,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
             className="absolute top-1/2 right-3 size-12 -translate-y-1/2 bg-scrim/40 opacity-0 transition-opacity group-hover/stage:opacity-100 focus-visible:opacity-100"
             onClick={() => onIndex(index + 1)}
           >
-            <ChevronRight className="size-7" />
+            <Icon name="chevron_right" className="size-7" />
           </IconButton>
         ) : null}
       </div>
@@ -167,7 +167,7 @@ function DownloadButton({ photo }: { photo: DecryptedItem }) {
         }
       }}
     >
-      <Download className="size-5" />
+      <Icon name="download" className="size-5" />
     </IconButton>
   )
 }
@@ -186,7 +186,7 @@ function InfoPanel({ photo, onClose }: { photo: DecryptedItem; onClose: () => vo
     <aside className="w-[360px] shrink-0 overflow-y-auto bg-panel p-6 text-ink max-md:absolute max-md:inset-0 max-md:w-full">
       <div className="flex items-center gap-2">
         <IconButton label="Close info" onClick={onClose}>
-          <X className="size-5" />
+          <Icon name="close" className="size-5" />
         </IconButton>
         <h2 className="text-lg">Info</h2>
       </div>

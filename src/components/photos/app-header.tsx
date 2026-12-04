@@ -1,4 +1,4 @@
-import { Lock, Search, X } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import { Brand } from '#/components/layout/brand'
 import { IconButton } from '#/components/ui/icon-button'
 import { UploadButton } from './upload-button'
@@ -18,7 +18,7 @@ export function AppHeader({ query, onQuery, onFiles, onLock, remembered }: AppHe
         <Brand />
       </div>
       <label className="relative ml-2 flex h-12 max-w-[720px] flex-1 items-center rounded-full bg-band transition-colors focus-within:bg-raised focus-within:shadow-lg lg:ml-0">
-        <Search className="pointer-events-none absolute left-4 size-5 text-muted" />
+        <Icon name="search" className="pointer-events-none absolute left-4 size-5 text-muted" />
         <input
           type="search"
           value={query}
@@ -29,14 +29,14 @@ export function AppHeader({ query, onQuery, onFiles, onLock, remembered }: AppHe
         />
         {query ? (
           <IconButton label="Clear search" className="absolute right-1" onClick={() => onQuery('')}>
-            <X className="size-5" />
+            <Icon name="close" className="size-5" />
           </IconButton>
         ) : null}
       </label>
       <div className="ml-auto flex items-center gap-1">
         <UploadButton onFiles={onFiles} />
         <IconButton label={remembered ? 'Lock and forget this device' : 'Lock'} onClick={onLock}>
-          <Lock className="size-5" />
+          <Icon name="lock" className="size-5" />
         </IconButton>
       </div>
     </header>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, CircleAlert, X } from 'lucide-react'
+import { Icon } from '#/components/ui/icon'
 import type { UploadTask } from '#/hooks/use-uploads'
 import { cn } from '#/lib/cn'
 import { IconButton } from '#/components/ui/icon-button'
@@ -22,14 +22,14 @@ export function UploadPanel({ tasks, onClear }: { tasks: UploadTask[]; onClear: 
   return (
     <section className="fixed bottom-4 left-4 z-30 w-80 overflow-hidden rounded-2xl bg-raised shadow-xl ring-1 ring-line">
       <header className="flex items-center gap-2 py-1.5 pr-1.5 pl-4">
-        {active ? <Spinner className="size-4 text-brand" /> : <Check className="size-4 text-success" />}
+        {active ? <Spinner className="size-4 text-brand" /> : <Icon name="check" className="size-4 text-success" />}
         <p className="flex-1 truncate text-sm font-medium">{title}</p>
         <IconButton label={collapsed ? 'Expand' : 'Collapse'} onClick={() => setCollapsed((value) => !value)}>
-          <ChevronDown className={cn('size-4 transition-transform', collapsed && 'rotate-180')} />
+          <Icon name="keyboard_arrow_down" className={cn('size-4 transition-transform', collapsed && 'rotate-180')} />
         </IconButton>
         {active ? null : (
           <IconButton label="Dismiss" onClick={onClear}>
-            <X className="size-4" />
+            <Icon name="close" className="size-4" />
           </IconButton>
         )}
       </header>
@@ -45,8 +45,8 @@ export function UploadPanel({ tasks, onClear }: { tasks: UploadTask[]; onClear: 
               <span className="min-w-0 flex-1 truncate" title={task.error ?? task.name}>
                 {task.name}
               </span>
-              {task.status === 'done' ? <Check className="size-3.5 text-success" /> : null}
-              {task.status === 'failed' ? <CircleAlert className="size-3.5 text-danger" aria-label={task.error} /> : null}
+              {task.status === 'done' ? <Icon name="check" className="size-3.5 text-success" /> : null}
+              {task.status === 'failed' ? <Icon name="error" className="size-3.5 text-danger" aria-label={task.error} /> : null}
               {task.status === 'uploading' ? (
                 <span className="w-9 text-right text-muted tabular-nums">{Math.round(task.progress * 100)}%</span>
               ) : null}
