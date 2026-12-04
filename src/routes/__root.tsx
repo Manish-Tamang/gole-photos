@@ -16,7 +16,7 @@ export const Route = createRootRoute({
       { name: 'theme-color', content: '#f8fafd', media: '(prefers-color-scheme: light)' },
       { name: 'theme-color', content: '#1b1b1b', media: '(prefers-color-scheme: dark)' },
       { name: 'color-scheme', content: 'light dark' },
-      { title: 'Encript' },
+      { title: 'Gole Photos' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },

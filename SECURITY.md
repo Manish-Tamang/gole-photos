@@ -4,7 +4,28 @@
 
 Please report vulnerabilities privately through [GitHub security advisories](../../security/advisories/new), not public issues. Include steps to reproduce and the impact you expect.
 
+## Threat model
+
+| Protected against | How |
+| --- | --- |
+| Someone who gets an asset URL | Sanity assets are always public on the CDN. Every byte is ciphertext. |
+| Anyone querying a public dataset | Vault and item documents use dotted IDs (`encript.*`), which Sanity never serves without a token. |
+| Sanity, or a leaked read token | Documents hold only wrapped keys and sealed metadata. |
+| Someone who finds your deployment | Every write needs a session from the passphrase-derived auth key. Setup needs `SETUP_TOKEN`. Login is rate limited. |
+| CSRF, clickjacking, script injection | `Sec-Fetch-Site`/`Origin` checks, `SameSite=Strict` `__Host-` cookie, nonce-based CSP, `frame-ancestors 'none'`. |
+
+Not protected against, by design:
+
+- **A forgotten passphrase.** There is no recovery.
+- **A compromised browser or device** while the vault is unlocked.
+- **Someone using your browser profile** while "Remember this device" is on, until you press Lock.
+- **Metadata visible to Sanity:** item count, upload times and approximate size (chunk count).
+- **Asset listing on a public dataset:** asset documents can't use dotted IDs, so anyone with the project ID and dataset name can list and download the encrypted blobs. They can't decrypt them or tell which blobs belong together. A private dataset (Growth plan) hides the listing.
+- **A malicious server operator** serving modified JavaScript, as with every web-delivered E2EE app. Self-host it.
+
 ## Format specification (v1)
+
+The protocol labels, Sanity document IDs and storage names use the prefix `encript`, the project's original name. They are part of the stored format and stay the same so existing vaults keep working.
 
 ### Key derivation
 
