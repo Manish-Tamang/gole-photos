@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Info, Star, Trash2, X } from 'lucide-react'
+import { useElementSize } from '#/hooks/use-element-size'
+import { useObjectUrl } from '#/hooks/use-object-url'
+import { useThumbnail } from '#/hooks/use-thumbnail'
+import { cn } from '#/lib/cn'
+import { errorMessage, formatBytes, formatDate, formatDuration } from '#/lib/format'
+import { capturedAt, decryptFile, isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
+import { saveBlob } from '#/lib/vault/save'
+import { IconButton } from '#/components/ui/icon-button'
+import { Progress } from '#/components/ui/progress'
+import { VideoPlayer } from './video-player'
+
+type PhotoViewerProps = {
+  photos: DecryptedItem[]
+  index: number
+  onIndex: (index: number) => void
+  onClose: () => void
+  onDelete: (photo: DecryptedItem) => void
+  onFavorite: (photo: DecryptedItem, favorite: boolean) => void
+}
+
+export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavorite }: PhotoViewerProps) {
+  const photo = photos[index]
+  const [showInfo, setShowInfo] = useState(false)
+  const hasPrev = index > 0
+  const hasNext = index < photos.length - 1
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') onClose()
+      if (event.key === 'ArrowLeft' && hasPrev) onIndex(index - 1)
+      if (event.key === 'ArrowRight' && hasNext) onIndex(index + 1)
+    }
+    window.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [index, hasPrev, hasNext, onIndex, onClose])
+
+  if (!photo) return null
+  const favorite = photo.flags.favorite
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={photo.meta.name} className="fixed inset-0 z-40 flex bg-black text-white">
+      <div className="group/stage relative min-w-0 flex-1">
+        <Stage key={photo.item.id} photo={photo} />
+        <div className="absolute inset-x-0 top-0 flex items-center gap-1 bg-linear-to-b from-scrim/70 to-transparent p-2 pb-8">
+          <IconButton label="Back" tone="overlay" onClick={onClose}>
+            <ArrowLeft className="size-6" />
+          </IconButton>
+          <div className="ml-auto flex items-center gap-1">
+            <IconButton label="Info" tone="overlay" onClick={() => setShowInfo((value) => !value)} aria-pressed={showInfo}>
+              <Info className="size-5" />
+            </IconButton>
+            <IconButton
+              label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              tone="overlay"
+              aria-pressed={favorite}
+              onClick={() => onFavorite(photo, !favorite)}
+            >
+              <Star className={cn('size-5', favorite && 'fill-current')} />
+            </IconButton>
+            <DownloadButton photo={photo} />
+            <IconButton label="Delete" tone="overlay" onClick={() => onDelete(photo)}>
+              <Trash2 className="size-5" />
+            </IconButton>
+          </div>
+        </div>
+        {hasPrev ? (
+          <IconButton
+            label="Previous"
+            tone="overlay"
+            className="absolute top-1/2 left-3 size-12 -translate-y-1/2 bg-scrim/40 opacity-0 transition-opacity group-hover/stage:opacity-100 focus-visible:opacity-100"
+            onClick={() => onIndex(index - 1)}
+          >
+            <ChevronLeft className="size-7" />
+          </IconButton>
+        ) : null}
+        {hasNext ? (
+          <IconButton
+            label="Next"
+            tone="overlay"
+            className="absolute top-1/2 right-3 size-12 -translate-y-1/2 bg-scrim/40 opacity-0 transition-opacity group-hover/stage:opacity-100 focus-visible:opacity-100"
+            onClick={() => onIndex(index + 1)}
+          >
+            <ChevronRight className="size-7" />
+          </IconButton>
+        ) : null}
+      </div>
+      {showInfo ? <InfoPanel photo={photo} onClose={() => setShowInfo(false)} /> : null}
+    </div>
+  )
+}
+
+function fit(width: number, height: number, maxWidth: number, maxHeight: number) {
+  const scale = Math.min(maxWidth / width, maxHeight / height)
+  return { width: Math.floor(width * scale), height: Math.floor(height * scale) }
+}
+
+function Stage({ photo }: { photo: DecryptedItem }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const container = useElementSize(ref)
+  const thumbnail = useThumbnail(photo, true)
+  const [blob, setBlob] = useState<Blob | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const url = useObjectUrl(blob)
+  const video = isVideo(photo)
+  const { width, height } = photo.meta
+
+  useEffect(() => {
+    const controller = new AbortController()
+    decryptFile(photo, (done, total) => setProgress(done / total), controller.signal)
+      .then((result) => !controller.signal.aborted && setBlob(result))
+      .catch((err) => !controller.signal.aborted && setError(errorMessage(err, 'Could not decrypt this file')))
+    return () => controller.abort()
+  }, [photo])
+
+  const box =
+    width && height && container.width && container.height
+      ? fit(width, height, container.width, container.height)
+      : undefined
+  const mediaClass = cn('object-contain', !box && 'max-h-full max-w-full')
+
+  return (
+    <div ref={ref} className="absolute inset-0 flex items-center justify-center overflow-hidden">
+      {video && url ? (
+        <VideoPlayer
+          src={url}
+          poster={thumbnail}
+          box={box}
+          onError={() => setError('This browser cannot play this video format. Download it to watch.')}
+        />
+      ) : url ? (
+        <img src={url} alt={photo.meta.name} style={box} className={mediaClass} draggable={false} />
+      ) : thumbnail ? (
+        <img src={thumbnail} alt="" aria-hidden style={box} className={cn(mediaClass, 'blur-md brightness-90')} draggable={false} />
+      ) : null}
+      {!url || error ? (
+        <div className="absolute bottom-8 left-1/2 grid w-60 -translate-x-1/2 gap-2 rounded-xl bg-scrim/60 px-4 py-3 text-center text-[13px] text-white/90">
+          {error ?? `Decrypting ${video ? 'video' : 'photo'}`}
+          {error ? null : <Progress value={progress} />}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function DownloadButton({ photo }: { photo: DecryptedItem }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <IconButton
+      label="Download"
+      tone="overlay"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          saveBlob(await decryptFile(photo), photo.meta.name)
+        } finally {
+          setBusy(false)
+        }
+      }}
+    >
+      <Download className="size-5" />
+    </IconButton>
+  )
+}
+
+function InfoPanel({ photo, onClose }: { photo: DecryptedItem; onClose: () => void }) {
+  const { meta, item } = photo
+  const rows: Array<[string, string]> = [
+    [meta.takenAt ? 'Taken' : 'Date', formatDate(capturedAt(photo))],
+    ['Name', meta.name],
+  ]
+  if (meta.width && meta.height) rows.push(['Dimensions', `${meta.width} × ${meta.height}`])
+  if (meta.duration) rows.push(['Length', formatDuration(meta.duration)])
+  rows.push(['Size', formatBytes(meta.size)], ['Type', meta.type], ['Backed up', formatDate(item.createdAt)])
+
+  return (
+    <aside className="w-[360px] shrink-0 overflow-y-auto bg-panel p-6 text-ink max-md:absolute max-md:inset-0 max-md:w-full">
+      <div className="flex items-center gap-2">
+        <IconButton label="Close info" onClick={onClose}>
+          <X className="size-5" />
+        </IconButton>
+        <h2 className="text-lg">Info</h2>
+      </div>
+      <dl className="mt-6 grid gap-5 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[13px] text-muted">{label}</dt>
+            <dd className="mt-0.5 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-8 text-[13px] text-muted">
+        Stored as {item.chunks.length} encrypted {item.chunks.length === 1 ? 'chunk' : 'chunks'}. Only this browser can
+        read these details.
+      </p>
+    </aside>
+  )
+}

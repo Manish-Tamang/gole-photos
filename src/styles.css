@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+
+:root {
+  color-scheme: light dark;
+
+  --surface: #f8fafd;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --band: #e9eef6;
+  --hover: rgb(31 31 31 / 0.08);
+  --ink: #1f1f1f;
+  --muted: #5f6368;
+  --line: #e1e3e1;
+  --brand: #0b57d0;
+  --brand-strong: #0842a0;
+  --brand-soft: #d3e3fd;
+  --on-brand-soft: #041e49;
+  --on-brand: #ffffff;
+  --danger: #b3261e;
+  --success: #146c2e;
+  --warning: #8c5000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1b1b1b;
+    --panel: #121212;
+    --raised: #2a2a2a;
+    --band: #282a2c;
+    --hover: rgb(227 227 227 / 0.08);
+    --ink: #e3e3e3;
+    --muted: #a8abaf;
+    --line: #3a3a3a;
+    --brand: #a8c7fa;
+    --brand-strong: #d3e3fd;
+    --brand-soft: #004a77;
+    --on-brand-soft: #c2e7ff;
+    --on-brand: #062e6f;
+    --danger: #f2b8b5;
+    --success: #6dd58c;
+    --warning: #ffb95c;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-band: var(--band);
+  --color-hover: var(--hover);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand-soft: var(--on-brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-scrim: #000000;
+
+  --radius-control: 0.75rem;
+  --container-page: 1080px;
+}
+
+@layer base {
+  html {
+    @apply bg-surface text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-medium tracking-[-0.02em] text-ink;
+  }
+
+  ::selection {
+    @apply bg-brand-soft text-on-brand-soft;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}

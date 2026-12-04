@@ -1,0 +1,5 @@
+export { aad } from './aad'
+export { DecryptionError, hasMagic, openBytes, openJson, sealBytes, sealJson } from './cipher'
+export { fromBase64, toBase64 } from './encoding'
+export { createKdfParams, deriveKeys, type DerivedKeys } from './kdf'
+export { createFileKey, createMasterKey, unwrapFileKey, unwrapMasterKey } from './keys'
