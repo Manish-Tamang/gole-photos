@@ -7,11 +7,10 @@ type AppHeaderProps = {
   query: string
   onQuery: (value: string) => void
   onFiles: (files: File[]) => void
-  onLock: () => void
-  remembered: boolean
+  onSignOut: () => void
 }
 
-export function AppHeader({ query, onQuery, onFiles, onLock, remembered }: AppHeaderProps) {
+export function AppHeader({ query, onQuery, onFiles, onSignOut }: AppHeaderProps) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 pr-3 pl-4 lg:pl-6">
       <div className="shrink-0 lg:w-[248px]">
@@ -35,8 +34,8 @@ export function AppHeader({ query, onQuery, onFiles, onLock, remembered }: AppHe
       </label>
       <div className="ml-auto flex items-center gap-1">
         <UploadButton onFiles={onFiles} />
-        <IconButton label={remembered ? 'Lock and forget this device' : 'Lock'} onClick={onLock}>
-          <Icon name="lock" className="size-5" />
+        <IconButton label="Sign out" onClick={onSignOut}>
+          <Icon name="logout" className="size-5" />
         </IconButton>
       </div>
     </header>

@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { hasMagic } from '#/lib/crypto/cipher'
 import { MAX_BLOB_BYTES } from '#/lib/protocol'
 import { sanity } from '#/server/sanity.server'
-import { readSessionFromRequest } from '#/server/session.server'
+import { allowedUser } from '#/server/auth.server'
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -36,7 +36,7 @@ export const Route = createFileRoute('/api/blob')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!readSessionFromRequest(request)) return json({ error: 'Not signed in' }, 401)
+        if (!(await allowedUser(request.headers))) return json({ error: 'Not signed in' }, 401)
         if (request.headers.get('content-type') !== 'application/octet-stream') {
           return json({ error: 'Expected application/octet-stream' }, 415)
         }

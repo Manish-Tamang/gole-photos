@@ -10,17 +10,19 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SetupRouteImport } from './routes/setup'
 import { Route as ApiBlobRouteImport } from './routes/api/blob'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiMobileConfigRouteImport } from './routes/api/mobile/config'
+import { Route as ApiMobileDiscardRouteImport } from './routes/api/mobile/discard'
+import { Route as ApiMobileItemsRouteImport } from './routes/api/mobile/items'
+import { Route as ApiMobileKeyRouteImport } from './routes/api/mobile/key'
+import { Route as ApiMobileMeRouteImport } from './routes/api/mobile/me'
+import { Route as ApiMobileItemsIdRouteImport } from './routes/api/mobile/items/$id'
+import { Route as ApiMobileItemsIdFlagsRouteImport } from './routes/api/mobile/items/$id/flags'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBlobRoute = ApiBlobRouteImport.update({
@@ -28,35 +30,132 @@ const ApiBlobRoute = ApiBlobRouteImport.update({
   path: '/api/blob',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileConfigRoute = ApiMobileConfigRouteImport.update({
+  id: '/api/mobile/config',
+  path: '/api/mobile/config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileDiscardRoute = ApiMobileDiscardRouteImport.update({
+  id: '/api/mobile/discard',
+  path: '/api/mobile/discard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileItemsRoute = ApiMobileItemsRouteImport.update({
+  id: '/api/mobile/items',
+  path: '/api/mobile/items',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileKeyRoute = ApiMobileKeyRouteImport.update({
+  id: '/api/mobile/key',
+  path: '/api/mobile/key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileMeRoute = ApiMobileMeRouteImport.update({
+  id: '/api/mobile/me',
+  path: '/api/mobile/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileItemsIdRoute = ApiMobileItemsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiMobileItemsRoute,
+} as any)
+const ApiMobileItemsIdFlagsRoute = ApiMobileItemsIdFlagsRouteImport.update({
+  id: '/flags',
+  path: '/flags',
+  getParentRoute: () => ApiMobileItemsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/setup': typeof SetupRoute
   '/api/blob': typeof ApiBlobRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/mobile/config': typeof ApiMobileConfigRoute
+  '/api/mobile/discard': typeof ApiMobileDiscardRoute
+  '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
+  '/api/mobile/key': typeof ApiMobileKeyRoute
+  '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
+  '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/setup': typeof SetupRoute
   '/api/blob': typeof ApiBlobRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/mobile/config': typeof ApiMobileConfigRoute
+  '/api/mobile/discard': typeof ApiMobileDiscardRoute
+  '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
+  '/api/mobile/key': typeof ApiMobileKeyRoute
+  '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
+  '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/setup': typeof SetupRoute
   '/api/blob': typeof ApiBlobRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/mobile/config': typeof ApiMobileConfigRoute
+  '/api/mobile/discard': typeof ApiMobileDiscardRoute
+  '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
+  '/api/mobile/key': typeof ApiMobileKeyRoute
+  '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
+  '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/setup' | '/api/blob'
+  fullPaths:
+    | '/'
+    | '/api/blob'
+    | '/api/auth/$'
+    | '/api/mobile/config'
+    | '/api/mobile/discard'
+    | '/api/mobile/items'
+    | '/api/mobile/key'
+    | '/api/mobile/me'
+    | '/api/mobile/items/$id'
+    | '/api/mobile/items/$id/flags'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/setup' | '/api/blob'
-  id: '__root__' | '/' | '/setup' | '/api/blob'
+  to:
+    | '/'
+    | '/api/blob'
+    | '/api/auth/$'
+    | '/api/mobile/config'
+    | '/api/mobile/discard'
+    | '/api/mobile/items'
+    | '/api/mobile/key'
+    | '/api/mobile/me'
+    | '/api/mobile/items/$id'
+    | '/api/mobile/items/$id/flags'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/blob'
+    | '/api/auth/$'
+    | '/api/mobile/config'
+    | '/api/mobile/discard'
+    | '/api/mobile/items'
+    | '/api/mobile/key'
+    | '/api/mobile/me'
+    | '/api/mobile/items/$id'
+    | '/api/mobile/items/$id/flags'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  SetupRoute: typeof SetupRoute
   ApiBlobRoute: typeof ApiBlobRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiMobileConfigRoute: typeof ApiMobileConfigRoute
+  ApiMobileDiscardRoute: typeof ApiMobileDiscardRoute
+  ApiMobileItemsRoute: typeof ApiMobileItemsRouteWithChildren
+  ApiMobileKeyRoute: typeof ApiMobileKeyRoute
+  ApiMobileMeRoute: typeof ApiMobileMeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -68,13 +167,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/blob': {
       id: '/api/blob'
       path: '/api/blob'
@@ -82,13 +174,97 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBlobRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/config': {
+      id: '/api/mobile/config'
+      path: '/api/mobile/config'
+      fullPath: '/api/mobile/config'
+      preLoaderRoute: typeof ApiMobileConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/discard': {
+      id: '/api/mobile/discard'
+      path: '/api/mobile/discard'
+      fullPath: '/api/mobile/discard'
+      preLoaderRoute: typeof ApiMobileDiscardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/items': {
+      id: '/api/mobile/items'
+      path: '/api/mobile/items'
+      fullPath: '/api/mobile/items'
+      preLoaderRoute: typeof ApiMobileItemsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/key': {
+      id: '/api/mobile/key'
+      path: '/api/mobile/key'
+      fullPath: '/api/mobile/key'
+      preLoaderRoute: typeof ApiMobileKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/me': {
+      id: '/api/mobile/me'
+      path: '/api/mobile/me'
+      fullPath: '/api/mobile/me'
+      preLoaderRoute: typeof ApiMobileMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/items/$id': {
+      id: '/api/mobile/items/$id'
+      path: '/$id'
+      fullPath: '/api/mobile/items/$id'
+      preLoaderRoute: typeof ApiMobileItemsIdRouteImport
+      parentRoute: typeof ApiMobileItemsRoute
+    }
+    '/api/mobile/items/$id/flags': {
+      id: '/api/mobile/items/$id/flags'
+      path: '/flags'
+      fullPath: '/api/mobile/items/$id/flags'
+      preLoaderRoute: typeof ApiMobileItemsIdFlagsRouteImport
+      parentRoute: typeof ApiMobileItemsIdRoute
+    }
   }
 }
 
+interface ApiMobileItemsIdRouteChildren {
+  ApiMobileItemsIdFlagsRoute: typeof ApiMobileItemsIdFlagsRoute
+}
+
+const ApiMobileItemsIdRouteChildren: ApiMobileItemsIdRouteChildren = {
+  ApiMobileItemsIdFlagsRoute: ApiMobileItemsIdFlagsRoute,
+}
+
+const ApiMobileItemsIdRouteWithChildren =
+  ApiMobileItemsIdRoute._addFileChildren(ApiMobileItemsIdRouteChildren)
+
+interface ApiMobileItemsRouteChildren {
+  ApiMobileItemsIdRoute: typeof ApiMobileItemsIdRouteWithChildren
+}
+
+const ApiMobileItemsRouteChildren: ApiMobileItemsRouteChildren = {
+  ApiMobileItemsIdRoute: ApiMobileItemsIdRouteWithChildren,
+}
+
+const ApiMobileItemsRouteWithChildren = ApiMobileItemsRoute._addFileChildren(
+  ApiMobileItemsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  SetupRoute: SetupRoute,
   ApiBlobRoute: ApiBlobRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiMobileConfigRoute: ApiMobileConfigRoute,
+  ApiMobileDiscardRoute: ApiMobileDiscardRoute,
+  ApiMobileItemsRoute: ApiMobileItemsRouteWithChildren,
+  ApiMobileKeyRoute: ApiMobileKeyRoute,
+  ApiMobileMeRoute: ApiMobileMeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

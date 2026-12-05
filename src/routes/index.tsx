@@ -1,18 +1,23 @@
-import { useEffect } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { AuthPanel } from '#/components/auth/auth-panel'
-import { UnlockForm } from '#/components/auth/unlock-form'
+import { useEffect, useState } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
+import { MoveKeyForm } from '#/components/auth/move-key-form'
+import { SignIn } from '#/components/auth/sign-in'
 import { AppShell } from '#/components/layout/app-shell'
 import { PhotosApp } from '#/components/photos/photos-app'
+import { Notice } from '#/components/ui/notice'
 import { Spinner } from '#/components/ui/spinner'
 import { useVault } from '#/hooks/use-vault'
+import { errorMessage } from '#/lib/format'
 import { parseView, type View } from '#/lib/views'
 import { getVaultStatus } from '#/server/functions/vault'
 
+type HomeSearch = { view?: View; error?: string }
+
 export const Route = createFileRoute('/')({
-  validateSearch: (search: Record<string, unknown>): { view?: View } => {
+  validateSearch: (search: Record<string, unknown>): HomeSearch => {
     const view = parseView(search.view)
-    return view === 'photos' ? {} : { view }
+    const error = typeof search.error === 'string' ? search.error : undefined
+    return { ...(view === 'photos' ? {} : { view }), ...(error ? { error } : {}) }
   },
   loader: () => getVaultStatus(),
   component: Home,
@@ -20,42 +25,46 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const status = Route.useLoaderData()
-  const { view = 'photos' } = Route.useSearch()
-  const { phase, masterKey, restore } = useVault()
-  const salt = status.initialized ? status.kdf.salt : null
+  const { view = 'photos', error } = Route.useSearch()
+  const { masterKey, load } = useVault()
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const ready = status.user !== null && status.key === 'ready'
 
   useEffect(() => {
-    if (salt && phase === 'restoring') void restore(salt)
-  }, [salt, phase, restore])
+    if (!ready || masterKey) return
+    setLoadError(null)
+    load().catch((err: unknown) => setLoadError(errorMessage(err, 'Could not open the library')))
+  }, [ready, masterKey, load])
 
-  if (!status.initialized) {
+  if (!status.user) {
     return (
       <AppShell>
-        <AuthPanel title="No vault yet" lead="Create one to start backing up encrypted photos to your Sanity dataset.">
-          <Link
-            to="/setup"
-            className="inline-flex h-10 items-center rounded-full bg-brand px-5 text-sm font-medium text-on-brand hover:bg-brand-strong"
-          >
-            Set up vault
-          </Link>
-        </AuthPanel>
+        <SignIn rejected={Boolean(error)} />
       </AppShell>
     )
   }
 
-  if (phase === 'unlocked' && masterKey) return <PhotosApp masterKey={masterKey} view={view} />
+  if (masterKey) return <PhotosApp masterKey={masterKey} view={view} />
 
-  if (phase === 'restoring') {
+  if (status.key === 'move') {
     return (
-      <div className="grid min-h-dvh place-items-center bg-surface">
-        <Spinner className="size-6 text-brand" />
-      </div>
+      <AppShell>
+        <MoveKeyForm kdf={status.kdf} wrappedKey={status.wrappedKey} />
+      </AppShell>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <AppShell>
+        <Notice tone="danger">{loadError}</Notice>
+      </AppShell>
     )
   }
 
   return (
-    <AppShell>
-      <UnlockForm kdf={status.kdf} />
-    </AppShell>
+    <div className="grid min-h-dvh place-items-center bg-surface">
+      <Spinner className="size-6 text-brand" />
+    </div>
   )
 }

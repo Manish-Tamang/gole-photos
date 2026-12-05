@@ -6,9 +6,9 @@ import { Nav } from './nav'
 
 const quota = { bytes: 100e9, label: '100 GB' }
 
-type SidebarProps = { view: View; count: number; bytes: number; remembered: boolean }
+type SidebarProps = { view: View; count: number; bytes: number }
 
-export function Sidebar({ view, count, bytes, remembered }: SidebarProps) {
+export function Sidebar({ view, count, bytes }: SidebarProps) {
   return (
     <aside className="hidden w-[272px] shrink-0 flex-col overflow-y-auto pr-4 pb-4 pl-3 lg:flex">
       <Nav view={view} layout="vertical" />
@@ -27,9 +27,7 @@ export function Sidebar({ view, count, bytes, remembered }: SidebarProps) {
       </div>
       <p className="mt-auto flex items-start gap-3 px-6 pt-6 text-[12px] leading-relaxed text-muted">
         <Icon name="encrypted" className="mt-0.5 size-4 shrink-0 text-success" />
-        <span>
-          End-to-end encrypted. {remembered ? 'This device stays unlocked until you lock it.' : 'Locks after 15 minutes idle.'}
-        </span>
+        <span>Encrypted before upload. The key is tied to your Google account.</span>
       </p>
     </aside>
   )

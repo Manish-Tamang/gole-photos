@@ -6,28 +6,37 @@ Please report vulnerabilities privately through [GitHub security advisories](../
 
 ## Threat model
 
+Gole Photos encrypts everything before it reaches Sanity, but the library key is held by your server. It is not end-to-end encrypted.
+
 | Protected against | How |
 | --- | --- |
 | Someone who gets an asset URL | Sanity assets are always public on the CDN. Every byte is ciphertext. |
-| Anyone querying a public dataset | Vault and item documents use dotted IDs (`encript.*`), which Sanity never serves without a token. |
-| Sanity, or a leaked read token | Documents hold only wrapped keys and sealed metadata. |
-| Someone who finds your deployment | Every write needs a session from the passphrase-derived auth key. Setup needs `SETUP_TOKEN`. Login is rate limited. |
-| CSRF, clickjacking, script injection | `Sec-Fetch-Site`/`Origin` checks, `SameSite=Strict` `__Host-` cookie, nonce-based CSP, `frame-ancestors 'none'`. |
+| Anyone querying a public dataset | Item documents use dotted IDs (`encript.*`), which Sanity never serves without a token. |
+| Sanity, or a leaked Sanity token | Documents hold only wrapped file keys and sealed metadata. The library key is not in Sanity. |
+| A leaked Supabase database alone | The library key is stored wrapped with `VAULT_KEY_SECRET`, which lives only in the server environment. |
+| Other Google accounts | Only verified emails in `ALLOWED_EMAILS` can create an account or use a session, checked on every request. |
+| CSRF, clickjacking, script injection | `Sec-Fetch-Site`/`Origin` checks on mutations, Better Auth origin checks, nonce-based CSP, `frame-ancestors 'none'`. |
 
 Not protected against, by design:
 
-- **A forgotten passphrase.** There is no recovery.
-- **A compromised browser or device** while the vault is unlocked.
-- **Someone using your browser profile** while "Remember this device" is on, until you press Lock.
+- **Someone who controls your Google account** can sign in and open the library.
+- **Someone with both your Supabase database and your server environment**, or with your running server, can decrypt everything.
+- **Losing `VAULT_KEY_SECRET`.** The stored key can't be unwrapped without it. If the library came from a passphrase vault, the passphrase still recovers it: clear the `vault_key` row and sign in again.
 - **Metadata visible to Sanity:** item count, upload times and approximate size (chunk count).
-- **Asset listing on a public dataset:** asset documents can't use dotted IDs, so anyone with the project ID and dataset name can list and download the encrypted blobs. They can't decrypt them or tell which blobs belong together. A private dataset (Growth plan) hides the listing.
-- **A malicious server operator** serving modified JavaScript, as with every web-delivered E2EE app. Self-host it.
+- **Asset listing on a public dataset:** anyone with the project ID and dataset name can list and download the encrypted blobs, but not decrypt them.
+- **A malicious server operator** serving modified JavaScript. Self-host it.
 
 ## Format specification (v1)
 
 The protocol labels, Sanity document IDs and storage names use the prefix `encript`, the project's original name. They are part of the stored format and stay the same so existing vaults keep working.
 
-### Key derivation
+### Library key
+
+The library key (AES-256) is generated once on the server and stored in the Supabase table `vault_key`, sealed with AES-256-GCM under `VAULT_KEY_SECRET` (AAD `gole-photos/vault-key/v1`). After Google sign-in, the browser fetches it from a session-gated server function and imports it as a non-extractable `CryptoKey`.
+
+### Legacy passphrase vault
+
+Libraries created before Google sign-in have a passphrase vault document. The passphrase is used once to move its master key into `vault_key`. The server checks the auth key against the stored verifier and checks that the key unwraps an existing file key before storing it.
 
 | Step | Algorithm | Parameters |
 | --- | --- | --- |
@@ -35,14 +44,14 @@ The protocol labels, Sanity document IDs and storage names use the prefix `encri
 | KEK | HKDF-SHA-256 | info `encript/v1/kek`, AES-256-GCM, non-extractable |
 | Auth key | HKDF-SHA-256 | info `encript/v1/auth`, 32 bytes, sent to the server |
 
-The passphrase is NFKC-normalized before derivation. The KDF parameters and salt are stored on the vault document and returned before login, as in other zero-knowledge designs. The server stores `SHA-256(authKey)` and compares it in constant time.
+The passphrase is NFKC-normalized before derivation. The KDF parameters, salt and wrapped key are stored on the vault document and only returned to a signed-in, allowed account that still needs the one-time move. The server stores `SHA-256(authKey)` and compares it in constant time.
 
 ### Keys
 
 | Key | Wrapped by | AAD |
 | --- | --- | --- |
-| Master key (AES-256) | KEK | `encript/v1/vault` |
-| File key (AES-256, one per item) | Master key | `encript/v1/key/{itemId}` |
+| Library key, legacy vaults only (AES-256) | Passphrase KEK | `encript/v1/vault` |
+| File key (AES-256, one per item) | Library key | `encript/v1/key/{itemId}` |
 
 Wrapping uses AES-256-GCM with a random 96-bit IV, stored as `{ iv, data }` in base64.
 
@@ -57,14 +66,12 @@ Wrapping uses AES-256-GCM with a random 96-bit IV, stored as `{ iv, data }` in b
 
 Binary blobs are `"ENC" 0x01 ‖ IV (12 bytes) ‖ ciphertext ‖ tag (16 bytes)`. Chunks hold at most 3 MiB of plaintext. The server rejects uploads without the magic prefix and anything over the maximum blob size.
 
-### Remembered devices
-
-With "Remember this device", the unwrapped master key is stored in IndexedDB as a non-extractable `CryptoKey`, tagged with the vault salt. Page scripts can use it to decrypt but cannot export its bytes. On load, the key is used only if its salt matches the vault and the server session can be resumed. Lock, an expired session or a salt mismatch deletes it.
-
 ### Server-side controls
 
-- Signed `HttpOnly`, `Secure`, `SameSite=Strict`, `__Host-` session cookie. It lasts 12 hours, or 30 days (rolling) when "Remember this device" is on.
+- Google sign-in through Better Auth. Email and password sign-in is disabled. Sessions last 30 days and are stored in Supabase.
+- `ALLOWED_EMAILS` is enforced when an account is created and again on every server function and upload.
+- Every Supabase table has row-level security enabled with no policies, and the `anon` and `authenticated` roles have no access. Only the server's direct Postgres connection can read them.
 - `Sec-Fetch-Site` / `Origin` CSRF validation on every non-GET request.
-- Per-IP rate limiting on setup and unlock: 5 attempts per 15 minutes per instance. The client IP comes from `X-Forwarded-For`, which a client can spoof unless the app runs behind a proxy that overwrites it. Most managed hosts do; on a bare server, put one in front.
+- The one-time passphrase move is rate limited to 5 attempts per 15 minutes per instance.
 - Nonce-based Content-Security-Policy, HSTS, `nosniff`, `no-referrer`, `frame-ancestors 'none'`, COOP and CORP.
-- Every server function validates input with zod. The Sanity token never leaves the server.
+- Every server function validates input with zod. The Sanity token, Google secret and `VAULT_KEY_SECRET` never leave the server.

@@ -6,8 +6,22 @@ const schema = z.object({
   SANITY_DATASET: z.string().regex(/^[a-z0-9_-]+$/),
   SANITY_API_VERSION: z.string().default('2026-03-01'),
   SANITY_API_TOKEN: z.string().min(1),
-  SESSION_SECRET: z.string().min(32),
-  SETUP_TOKEN: z.string().min(16),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//),
+  DATABASE_CA_CERT: z.string().optional(),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  BETTER_AUTH_URL: z.url(),
+  GOOGLE_CLIENT_ID: z.string().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().min(1),
+  ALLOWED_EMAILS: z
+    .string()
+    .min(3)
+    .transform((value) =>
+      value
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  VAULT_KEY_SECRET: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   NODE_ENV: z.string().default('development'),
 })
 

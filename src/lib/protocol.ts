@@ -9,15 +9,7 @@ export const MAX_BLOB_BYTES = CHUNK_SIZE + BLOB_MAGIC.length + IV_LENGTH + TAG_L
 export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
 export const MAX_CHUNKS = Math.ceil(MAX_FILE_BYTES / CHUNK_SIZE)
 export const PAGE_SIZE = 200
-export const MIN_PASSPHRASE_LENGTH = 12
 export const SESSION_EXPIRED = 'Session expired'
-
-export const KDF_DEFAULTS = {
-  algorithm: 'argon2id',
-  memory: 65536,
-  iterations: 3,
-  parallelism: 1,
-} as const
 
 const base64 = (max: number) =>
   z
@@ -44,17 +36,9 @@ export const kdfSchema = z.object({
 
 export const authKeySchema = base64(64)
 
-export const setupInputSchema = z.object({
-  setupToken: z.string().min(1).max(512),
-  remember: z.boolean(),
+export const moveKeyInputSchema = z.object({
   authKey: authKeySchema,
-  kdf: kdfSchema,
-  wrappedKey: sealedSchema,
-})
-
-export const unlockInputSchema = z.object({
-  authKey: authKeySchema,
-  remember: z.boolean(),
+  masterKey: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
 })
 
 export const createItemInputSchema = z.object({
@@ -79,10 +63,14 @@ export const listItemsInputSchema = z.object({
 
 export type Sealed = z.infer<typeof sealedSchema>
 export type KdfParams = z.infer<typeof kdfSchema>
-export type SetupInput = z.infer<typeof setupInputSchema>
 export type CreateItemInput = z.infer<typeof createItemInputSchema>
 
-export type VaultStatus = { initialized: false } | { initialized: true; kdf: KdfParams; authenticated: boolean }
+export type VaultUser = { email: string; name: string }
+
+export type VaultStatus =
+  | { user: null }
+  | { user: VaultUser; key: 'ready' }
+  | { user: VaultUser; key: 'move'; kdf: KdfParams; wrappedKey: Sealed }
 
 export type VaultItem = {
   id: string

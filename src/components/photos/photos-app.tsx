@@ -27,7 +27,7 @@ type ViewerState = { ids: string[]; index: number }
 const VIEW_TITLES: Record<View, string | null> = { photos: null, favorites: 'Favorites', videos: 'Videos' }
 
 export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: View }) {
-  const { lock, remembered } = useVault()
+  const { signOut } = useVault()
   const library = useLibrary(masterKey)
   const uploads = useUploads(masterKey, library.add)
   const selection = useSelection()
@@ -117,7 +117,7 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
           onDelete={() => setPendingDelete(selectedPhotos)}
         />
       ) : (
-        <AppHeader query={query} onQuery={setQuery} onFiles={uploads.add} onLock={lock} remembered={remembered} />
+        <AppHeader query={query} onQuery={setQuery} onFiles={uploads.add} onSignOut={signOut} />
       )}
 
       <div className="lg:hidden">
@@ -125,7 +125,7 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar view={view} count={library.photos.length} bytes={totalBytes} remembered={remembered} />
+        <Sidebar view={view} count={library.photos.length} bytes={totalBytes} />
         <main className="mx-2 mb-2 min-w-0 flex-1 overflow-y-auto rounded-[28px] bg-panel px-4 pt-6 pb-24 sm:px-6 lg:mr-4 lg:mb-4 lg:ml-0">
           <div className="grid gap-3 empty:hidden">
             {library.error ? <Notice tone="danger">{library.error}</Notice> : null}

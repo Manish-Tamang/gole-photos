@@ -1,15 +1,11 @@
 import { argon2id } from 'hash-wasm'
-import { KDF_DEFAULTS, type KdfParams } from '#/lib/protocol'
+import type { KdfParams } from '#/lib/protocol'
 import { hkdfInfo } from './aad'
-import { fromBase64, randomBytes, toBase64, utf8 } from './encoding'
+import { fromBase64, toBase64, utf8 } from './encoding'
 
 export type DerivedKeys = {
   kek: CryptoKey
   authKey: string
-}
-
-export function createKdfParams(): KdfParams {
-  return { ...KDF_DEFAULTS, salt: toBase64(randomBytes(16)) }
 }
 
 export async function deriveKeys(passphrase: string, params: KdfParams): Promise<DerivedKeys> {

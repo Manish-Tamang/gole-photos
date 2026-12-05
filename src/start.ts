@@ -2,7 +2,7 @@ import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/r
 import { contentSecurityPolicy, staticSecurityHeaders } from '#/server/security.server'
 
 const csrfMiddleware = createCsrfMiddleware({
-  filter: ({ request }) => request.method !== 'GET' && request.method !== 'HEAD',
+  filter: ({ request }) => request.method !== 'GET' && request.method !== 'HEAD' && request.headers.has('cookie'),
 })
 
 function withHeaders(response: Response, headers: Record<string, string>): Response {

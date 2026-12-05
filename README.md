@@ -2,7 +2,7 @@
 
 <h1 align="center">Gole Photos</h1>
 
-<p align="center">An open-source, end-to-end encrypted alternative to Google Photos.</p>
+<p align="center">An open-source, encrypted alternative to Google Photos.</p>
 
 <p align="center">
   <img alt="TanStack Start" src="https://img.shields.io/badge/TanStack_Start-000000?style=flat-square&logo=reactquery&logoColor=FF4154">
@@ -13,26 +13,29 @@
   <img alt="Sanity" src="https://img.shields.io/badge/Sanity-F03E2F?style=flat-square&logo=sanity&logoColor=white">
   <img alt="Mux Player" src="https://img.shields.io/badge/Mux_Player-FA50B5?style=flat-square&logo=mux&logoColor=white">
   <img alt="Material Symbols" src="https://img.shields.io/badge/Material_Symbols-4285F4?style=flat-square&logo=materialdesign&logoColor=white">
+  <img alt="Better Auth" src="https://img.shields.io/badge/Better_Auth-000000?style=flat-square&logo=betterauth&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-1C1C1C?style=flat-square&logo=supabase&logoColor=3FCF8E">
   <img alt="WebCrypto" src="https://img.shields.io/badge/WebCrypto-AES--256--GCM-2F855A?style=flat-square">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square"></a>
 </p>
 
-Photos and videos are encrypted in your browser before upload and stored as ciphertext in [Sanity](https://www.sanity.io) assets. Sanity, the server and anyone with an asset URL only ever see random bytes.
+Photos and videos are encrypted in your browser before upload and stored as ciphertext in [Sanity](https://www.sanity.io) assets. You sign in with Google, and only the email addresses you allow can open the library.
 
 ## Features
 
 - **100 GB free.** Sanity's Free plan includes 100 GB of asset storage and 100 GB of bandwidth a month, with no card needed. Each photo or video uses one of its 10,000 documents.
-- **End-to-end encrypted.** Argon2id passphrase, a random AES-256-GCM key per file, nothing readable leaves the browser.
+- **Google sign-in, no passphrase.** [Better Auth](https://www.better-auth.com) with Google, limited to an email allowlist. Sessions and the library key live in [Supabase](https://supabase.com).
+- **Encrypted at rest.** A random AES-256-GCM key per file, wrapped by a library key. Sanity and anyone with an asset URL only see random bytes.
 - **Photos and videos.** Up to 2 GB per file, uploaded in 3 MiB encrypted chunks, played with Mux Player (tracking off).
 - **Familiar library.** Justified-rows timeline by capture date (EXIF and MP4 headers), memories, favorites, videos, multi-select and a full-screen viewer.
-- **Remember this device.** Optional, for a computer that's yours alone. The key stays in the browser as a non-extractable `CryptoKey`.
 - **Light and dark.** Follows your system theme.
 
 ## Quick start
 
-1. Create a project and dataset at [sanity.io/manage](https://www.sanity.io/manage). The Free plan's public dataset works; on Growth, make it private.
-2. Add an **Editor** API token, and add every origin the app runs on (e.g. `http://localhost:3000`) under **API → CORS origins**.
-3. Configure and run:
+1. **Sanity.** Create a project and dataset at [sanity.io/manage](https://www.sanity.io/manage). Add an **Editor** API token, and add every origin the app runs on (e.g. `http://localhost:3000`) under **API → CORS origins**.
+2. **Supabase.** Create a project, run [`supabase/schema.sql`](supabase/schema.sql) in the SQL editor, and copy the Postgres connection string from **Connect**.
+3. **Google.** In Google Cloud, create an OAuth client (web application) with the redirect URI `http://localhost:3000/api/auth/callback/google`, plus one for each deployed origin.
+4. Configure and run:
 
 ```bash
 cp .env.example .env
@@ -42,28 +45,41 @@ cp .env.example .env
 pnpm install && pnpm dev
 ```
 
-4. Open `http://localhost:3000/setup`, enter `SETUP_TOKEN` and choose a passphrase. There is no recovery if you lose it.
-
 | Variable | Description |
 | --- | --- |
 | `SANITY_PROJECT_ID` | Project ID |
 | `SANITY_DATASET` | Dataset name |
 | `SANITY_API_VERSION` | Defaults to `2026-03-01` |
 | `SANITY_API_TOKEN` | Editor token, server only |
-| `SESSION_SECRET` | 32+ random characters for signing cookies |
-| `SETUP_TOKEN` | 16+ characters, used once to create the vault |
+| `DATABASE_URL` | Supabase Postgres connection string (the pooler one, without `sslmode`) |
+| `DATABASE_CA_CERT` | Optional. Supabase's CA certificate (PEM, `\n` for line breaks) to verify TLS. Without it the connection is encrypted but not verified. |
+| `BETTER_AUTH_URL` | The app's origin, e.g. `http://localhost:3000` |
+| `BETTER_AUTH_SECRET` | 32+ random characters for signing sessions |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client |
+| `ALLOWED_EMAILS` | Comma-separated Google accounts that may sign in |
+| `VAULT_KEY_SECRET` | 32 random bytes as base64url. Wraps the library key. **Back it up: lose it and the library can't be opened.** |
 
-Generate secrets with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+Generate each secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+
+The first sign-in creates the library key. If the library was made with an older passphrase version, you enter that passphrase once and the key moves to Supabase.
 
 ## Deploy
 
-Add your host's adapter from the [TanStack Start hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) to `vite.config.ts`, then `pnpm build`. Serve over HTTPS and add the production origin to Sanity's CORS origins.
+Add your host's adapter from the [TanStack Start hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) to `vite.config.ts`, then `pnpm build`. Serve over HTTPS, set `BETTER_AUTH_URL` to the production origin, and add that origin to Sanity's CORS origins and the Google OAuth redirect URIs.
+
+## Android app
+
+A native Kotlin and Jetpack Compose app lives in [`android/`](android). The release APK is about 1.6 MB. It signs in with Google through the system account picker, decrypts on the phone with the same format as the web app, and backs up from the photo picker.
+
+1. In the same Google Cloud project as the web client, create an **Android** OAuth client with package `com.manishtamang.golephotos` and your signing key's SHA-1.
+2. Build with JDK 17 and the Android SDK: `cd android && ./gradlew assembleRelease`. Put your signing details in `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
+3. Install the APK, enter your server's address and sign in. The phone has to reach the server, so use the deployed HTTPS URL.
 
 ## Security
 
-Keys, metadata and every chunk are authenticated with AES-GCM and bound to their item, so swapping, reordering or tampering fails to decrypt. On a public dataset, anyone can list the encrypted blobs and their sizes, but not read them. A forgotten passphrase or a compromised unlocked device can't be protected against.
+Every key, metadata record and chunk is authenticated with AES-GCM and bound to its item, so swapping, reordering or tampering fails to decrypt. Asset URLs are public on Sanity's CDN but only ever serve ciphertext.
 
-The full format and threat model are in [SECURITY.md](SECURITY.md).
+The library key is stored in Supabase, wrapped with `VAULT_KEY_SECRET`. Your server can therefore decrypt the library, so this is not end-to-end encrypted: protect your Google account, your Supabase project and your server's environment. The full format and threat model are in [SECURITY.md](SECURITY.md).
 
 ## License
 

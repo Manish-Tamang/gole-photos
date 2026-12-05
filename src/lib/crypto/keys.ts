@@ -27,15 +27,21 @@ function unwrap(
   )
 }
 
-export async function createMasterKey(kek: CryptoKey): Promise<{ masterKey: CryptoKey; wrappedKey: Sealed }> {
-  const extractable = await crypto.subtle.generateKey(AES, true, ['wrapKey', 'unwrapKey'])
-  const wrappedKey = await wrap(extractable, kek, aad.vault())
-  const masterKey = await unwrapMasterKey(wrappedKey, kek)
-  return { masterKey, wrappedKey }
+export async function exportPassphraseMasterKey(wrappedKey: Sealed, kek: CryptoKey): Promise<string> {
+  const key = await crypto.subtle.unwrapKey(
+    'raw',
+    fromBase64(wrappedKey.data),
+    kek,
+    { name: 'AES-GCM', iv: fromBase64(wrappedKey.iv), additionalData: aad.vault() },
+    AES,
+    true,
+    ['wrapKey', 'unwrapKey'],
+  )
+  return toBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key)))
 }
 
-export function unwrapMasterKey(wrappedKey: Sealed, kek: CryptoKey): Promise<CryptoKey> {
-  return unwrap(wrappedKey, kek, aad.vault(), ['wrapKey', 'unwrapKey'])
+export function importMasterKey(raw: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', fromBase64(raw), AES, false, ['wrapKey', 'unwrapKey'])
 }
 
 export async function createFileKey(

@@ -1,6 +1,7 @@
 import { createMiddleware } from '@tanstack/react-start'
+import { getRequestHeaders } from '@tanstack/react-start/server'
 import { SESSION_EXPIRED } from '#/lib/protocol'
-import { readSession } from './session.server'
+import { allowedUser } from './auth.server'
 
 export class HttpError extends Error {
   constructor(
@@ -12,8 +13,8 @@ export class HttpError extends Error {
   }
 }
 
-export const requireSession = createMiddleware({ type: 'function' }).server(({ next }) => {
-  const session = readSession()
-  if (!session) throw new HttpError(401, SESSION_EXPIRED)
-  return next({ context: { session } })
+export const requireSession = createMiddleware({ type: 'function' }).server(async ({ next }) => {
+  const user = await allowedUser(getRequestHeaders())
+  if (!user) throw new HttpError(401, SESSION_EXPIRED)
+  return next({ context: { user } })
 })
