@@ -65,7 +65,13 @@ The first sign-in creates the library key. If the library was made with an older
 
 ## Deploy
 
-Add your host's adapter from the [TanStack Start hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) to `vite.config.ts`, then `pnpm build`. Serve over HTTPS, set `BETTER_AUTH_URL` to the production origin, and add that origin to Sanity's CORS origins and the Google OAuth redirect URIs.
+The app builds with [Nitro](https://nitro.build), so it runs on Vercel, Netlify, Railway, Fly or any Node 22+ server. On Vercel:
+
+1. Import the repo. The detected framework preset (Vite) is fine: Nitro writes Vercel's build output itself.
+2. Add every variable from `.env.example`. Use Supabase's **pooler** connection string for `DATABASE_URL`, because Vercel can't reach the IPv6-only direct host. Set `BETTER_AUTH_URL` to the production URL.
+3. Add the production origin to Sanity's CORS origins, and `https://<your-domain>/api/auth/callback/google` to the Google OAuth client.
+
+Uploads go in 3 MiB encrypted chunks, which stay under Vercel's 4.5 MB request limit. The login rate limiter is in memory, so each serverless instance counts on its own.
 
 ## Android app
 
