@@ -9,10 +9,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.exifinterface.media.ExifInterface
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import javax.crypto.SecretKey
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -29,41 +33,68 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
     private val thumbnails = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+    private val images = LruCache<String, Bitmap>(4)
     private val downloads = Semaphore(6)
     private val plainDir = File(context.cacheDir, "plain").apply { mkdirs() }
+    private val thumbDir = File(context.cacheDir, "thumbs").apply { mkdirs() }
+    private val itemsFile = File(context.cacheDir, "items.json")
 
     fun clearPlainFiles() {
         plainDir.listFiles()?.forEach { it.delete() }
     }
 
+    fun clearAll() {
+        clearPlainFiles()
+        thumbDir.listFiles()?.forEach { it.delete() }
+        itemsFile.delete()
+        thumbnails.evictAll()
+        images.evictAll()
+    }
+
     private fun open(item: VaultItem): Photo {
         val fileKey = Crypto.unwrapFileKey(masterKey, item.key, item.id)
         val meta = ItemMeta.from(JSONObject(Crypto.open(fileKey, item.meta, Crypto.Aad.meta(item.id)).decodeToString()))
-        val favorite = item.flags?.let {
+        val flags = item.flags?.let {
             runCatching {
-                JSONObject(Crypto.open(fileKey, it, Crypto.Aad.flags(item.id)).decodeToString()).optBoolean("favorite")
-            }.getOrDefault(false)
-        } ?: false
-        return Photo(item, meta, fileKey, favorite)
+                ItemFlags.from(JSONObject(Crypto.open(fileKey, it, Crypto.Aad.flags(item.id)).decodeToString()))
+            }.getOrNull()
+        } ?: ItemFlags()
+        return Photo(item, meta, fileKey, flags)
+    }
+
+    private suspend fun openAll(items: List<VaultItem>): List<Photo> = withContext(Dispatchers.Default) {
+        items.chunked(64)
+            .map { batch -> async { batch.mapNotNull { runCatching { open(it) }.getOrNull() } } }
+            .awaitAll()
+            .flatten()
+    }
+
+    suspend fun cachedPhotos(): List<Photo> = withContext(Dispatchers.IO) {
+        val items = runCatching {
+            JSONArray(itemsFile.readText()).objects().map(VaultItem::from)
+        }.getOrNull() ?: return@withContext emptyList()
+        openAll(items).sortedWith(Photo.newestFirst)
     }
 
     suspend fun loadAll(onPage: (List<Photo>) -> Unit): List<Photo> {
+        val items = mutableListOf<VaultItem>()
         val photos = mutableListOf<Photo>()
         var before: VaultItem? = null
         do {
-            val (items, hasMore) = api.items(before)
-            val opened = withContext(Dispatchers.Default) {
-                coroutineScope {
-                    items.chunked(50).map { batch -> async { batch.mapNotNull { runCatching { open(it) }.getOrNull() } } }
-                        .awaitAll()
-                        .flatten()
-                }
-            }
-            photos += opened
-            onPage(photos.sortedByDescending { it.capturedAt })
-            before = items.lastOrNull()
+            val (page, hasMore) = api.items(before)
+            items += page
+            photos += openAll(page)
+            if (hasMore) onPage(photos.sortedWith(Photo.newestFirst))
+            before = page.lastOrNull()
         } while (hasMore && before != null)
-        return photos.sortedByDescending { it.capturedAt }
+        withContext(Dispatchers.IO) {
+            runCatching { itemsFile.writeText(JSONArray(items.map { it.toJson() }).toString()) }
+        }
+        return photos.sortedWith(Photo.newestFirst)
+    }
+
+    fun remember(photos: List<Photo>) {
+        runCatching { itemsFile.writeText(JSONArray(photos.map { it.item.toJson() }).toString()) }
     }
 
     fun cachedThumbnail(photo: Photo): Bitmap? = thumbnails.get(photo.id)
@@ -71,11 +102,51 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
     suspend fun thumbnail(photo: Photo): Bitmap? {
         thumbnails.get(photo.id)?.let { return it }
         val url = photo.item.thumb ?: return null
-        val sealed = downloads.withPermit { api.download(url) }
+        val disk = File(thumbDir, photo.id)
+        val sealed = withContext(Dispatchers.IO) { disk.takeIf { it.exists() }?.readBytes() }
+            ?: downloads.withPermit { api.download(url) }.also { bytes ->
+                withContext(Dispatchers.IO) { runCatching { disk.writeBytes(bytes) } }
+            }
         return withContext(Dispatchers.Default) {
-            val bytes = Crypto.openBlob(photo.fileKey, sealed, Crypto.Aad.thumb(photo.id))
+            val bytes = runCatching { Crypto.openBlob(photo.fileKey, sealed, Crypto.Aad.thumb(photo.id)) }
+                .onFailure { disk.delete() }
+                .getOrThrow()
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { thumbnails.put(photo.id, it) }
         }
+    }
+
+    suspend fun chunk(photo: Photo, index: Int): ByteArray {
+        val sealed = downloads.withPermit { api.download(photo.item.chunks[index]) }
+        return withContext(Dispatchers.Default) {
+            Crypto.openBlob(photo.fileKey, sealed, Crypto.Aad.chunk(photo.id, index, photo.item.chunks.size))
+        }
+    }
+
+    private suspend fun streamChunks(photo: Photo, onProgress: (Float) -> Unit, write: suspend (ByteArray) -> Unit) =
+        coroutineScope {
+            val count = photo.item.chunks.size
+            val window = ArrayDeque<Deferred<ByteArray>>()
+            var next = 0
+            while (next < count && window.size < 4) {
+                val index = next++
+                window += async { chunk(photo, index) }
+            }
+            for (done in 1..count) {
+                val data = window.removeFirst().await()
+                if (next < count) {
+                    val index = next++
+                    window += async { chunk(photo, index) }
+                }
+                write(data)
+                onProgress(done.toFloat() / count)
+            }
+        }
+
+    suspend fun decryptBytes(photo: Photo, onProgress: (Float) -> Unit): ByteArray {
+        val out = ByteArrayOutputStream(photo.meta.size.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        streamChunks(photo, onProgress) { out.write(it) }
+        if (out.size().toLong() != photo.meta.size) throw DecryptionException("Decrypted size does not match")
+        return out.toByteArray()
     }
 
     fun plainFile(photo: Photo): File = File(plainDir, photo.id)
@@ -84,15 +155,9 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
         val target = plainFile(photo)
         if (target.exists() && target.length() == photo.meta.size) return target
         val partial = File(plainDir, "${photo.id}.part")
-        val count = photo.item.chunks.size
-        partial.outputStream().buffered().use { out ->
-            photo.item.chunks.forEachIndexed { index, url ->
-                val sealed = downloads.withPermit { api.download(url) }
-                val plain = withContext(Dispatchers.Default) {
-                    Crypto.openBlob(photo.fileKey, sealed, Crypto.Aad.chunk(photo.id, index, count))
-                }
-                withContext(Dispatchers.IO) { out.write(plain) }
-                onProgress((index + 1f) / count)
+        withContext(Dispatchers.IO) {
+            partial.outputStream().buffered().use { out: OutputStream ->
+                streamChunks(photo, onProgress) { data -> withContext(Dispatchers.IO) { out.write(data) } }
             }
         }
         if (partial.length() != photo.meta.size) {
@@ -103,34 +168,45 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
         return target
     }
 
-    suspend fun decodeImage(file: File, maxEdge: Int): Bitmap? = withContext(Dispatchers.Default) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        if (bounds.outWidth <= 0) return@withContext null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
-        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return@withContext null
-        val orientation = runCatching {
-            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        MediaInspector.orient(bitmap, orientation)
+    fun cachedImage(photo: Photo): Bitmap? = images.get(photo.id)
+
+    suspend fun image(photo: Photo, maxEdge: Int, onProgress: (Float) -> Unit): Bitmap? {
+        images.get(photo.id)?.let { return it }
+        val bytes = decryptBytes(photo, onProgress)
+        return withContext(Dispatchers.Default) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0) return@withContext null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return@withContext null
+            val orientation = runCatching {
+                ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            MediaInspector.orient(bitmap, orientation).also { images.put(photo.id, it) }
+        }
     }
 
-    suspend fun setFavorite(photo: Photo, favorite: Boolean): Photo {
-        val flags = JSONObject().put("favorite", favorite).toString().toByteArray()
-        api.setFlags(photo.id, Crypto.seal(photo.fileKey, flags, Crypto.Aad.flags(photo.id)))
-        return photo.copy(favorite = favorite)
+    suspend fun setFlags(photo: Photo, flags: ItemFlags): Photo {
+        val sealed = withContext(Dispatchers.Default) {
+            Crypto.seal(photo.fileKey, flags.toJson().toString().toByteArray(), Crypto.Aad.flags(photo.id))
+        }
+        api.setFlags(photo.id, sealed)
+        return photo.copy(item = photo.item.copy(flags = sealed), flags = flags)
     }
 
     suspend fun delete(photo: Photo) {
         api.deleteItem(photo.id)
         thumbnails.remove(photo.id)
+        images.remove(photo.id)
+        File(thumbDir, photo.id).delete()
         plainFile(photo).delete()
     }
 
-    suspend fun saveToDevice(photo: Photo, file: File) = withContext(Dispatchers.IO) {
+    suspend fun saveToDevice(photo: Photo) = withContext(Dispatchers.IO) {
         check(Build.VERSION.SDK_INT >= 29) { "Saving needs Android 10 or newer" }
+        val file = decryptToFile(photo) {}
         val collection = if (photo.isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val folder = if (photo.isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
         val values = ContentValues().apply {
@@ -147,10 +223,12 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
         } catch (error: Exception) {
             resolver.delete(uri, null, null)
             throw error
+        } finally {
+            file.delete()
         }
     }
 
-    suspend fun upload(file: PickedFile, onProgress: (Long, Long) -> Unit): Photo {
+    suspend fun upload(file: PickedFile, takenFallback: Long? = null, onProgress: (Long, Long) -> Unit): Photo {
         if (file.size <= 0) throw IllegalArgumentException("${file.name}: unknown or empty file")
         if (file.size > Crypto.MAX_FILE_BYTES) throw IllegalArgumentException("${file.name} is larger than 2 GB")
 
@@ -165,7 +243,7 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
             width = media.width,
             height = media.height,
             kind = media.kind,
-            takenAt = media.takenAt,
+            takenAt = media.takenAt ?: takenFallback?.takeIf { Dates.fromName(file.name) == null && it > 0 },
             duration = media.duration,
         )
         val count = ((file.size + Crypto.CHUNK_SIZE - 1) / Crypto.CHUNK_SIZE).toInt()
@@ -176,10 +254,12 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
 
         try {
             val thumbId = media.thumbnail?.let { thumb ->
-                api.uploadBlob(Crypto.sealBlob(fileKey, thumb, Crypto.Aad.thumb(id))).also {
+                val sealed = Crypto.sealBlob(fileKey, thumb, Crypto.Aad.thumb(id))
+                api.uploadBlob(sealed).also {
                     uploaded += it
                     progress += thumb.size
                     onProgress(progress, total)
+                    withContext(Dispatchers.IO) { runCatching { File(thumbDir, id).writeBytes(sealed) } }
                 }
             }
             val chunks = mutableListOf<String>()
@@ -208,7 +288,7 @@ class Vault(private val api: Api, private val masterKey: SecretKey, private val 
                 .put("chunks", JSONArray(chunks))
             val item = api.createItem(body)
             media.thumbnail?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { thumbnails.put(id, it) } }
-            return Photo(item, meta, fileKey, favorite = false)
+            return Photo(item, meta, fileKey, ItemFlags())
         } catch (error: Throwable) {
             withContext(NonCancellable) { runCatching { api.discard(uploaded) } }
             throw error

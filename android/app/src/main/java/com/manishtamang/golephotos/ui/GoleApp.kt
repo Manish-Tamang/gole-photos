@@ -17,11 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.manishtamang.golephotos.GoleViewModel
 import com.manishtamang.golephotos.Phase
+import com.manishtamang.golephotos.Route
+import androidx.activity.compose.BackHandler
 
 @Composable
 fun GoleApp(vm: GoleViewModel) {
     val context = LocalContext.current
-    var viewing by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
 
     LaunchedEffect(vm.notice) {
         vm.notice?.let {
@@ -39,13 +40,22 @@ fun GoleApp(vm: GoleViewModel) {
             Phase.SigningIn -> SignInScreen(vm, error = null, pending = true)
             is Phase.Failed -> FailedScreen(phase.message, onRetry = vm::retry, onSignOut = vm::signOut)
             Phase.Ready -> {
-                LibraryScreen(vm, onOpen = { ids, index -> viewing = ids to index })
-                viewing?.let { (ids, index) ->
+                BackHandler(enabled = vm.stack.isNotEmpty()) { vm.back() }
+                when (val route = vm.route) {
+                    Route.Home -> HomeScreen(vm)
+                    Route.Storage -> StorageScreen(vm)
+                    Route.Backup -> BackupScreen(vm)
+                    is Route.AddTo -> AddToAlbumScreen(vm, route.album)
+                    else -> CollectionScreen(vm, route)
+                }
+                vm.viewing?.let { viewing ->
                     val vault = vm.vault ?: return@let
-                    val byId = vm.photos.associateBy { it.id }
-                    val photos = ids.mapNotNull(byId::get)
-                    if (photos.isEmpty()) viewing = null
-                    else ViewerScreen(photos, index.coerceIn(0, photos.lastIndex), vault, vm, onClose = { viewing = null })
+                    val photos = remember(vm.photos, viewing.route) { vm.listFor(viewing.route) }
+                    if (photos.isEmpty()) {
+                        LaunchedEffect(Unit) { vm.viewing = null }
+                    } else {
+                        ViewerScreen(photos, viewing.startId, viewing.route, vault, vm, onClose = { vm.viewing = null })
+                    }
                 }
             }
         }
