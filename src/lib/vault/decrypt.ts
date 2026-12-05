@@ -1,5 +1,6 @@
 import { aad, openBytes, openJson, sealJson, unwrapFileKey } from '#/lib/crypto'
 import type { ItemFlags, ItemMeta, VaultItem } from '#/lib/protocol'
+import { dateFromName } from './dates'
 import { downloadBlob } from './transport'
 
 export type DecryptedItem = {
@@ -17,7 +18,7 @@ export async function openItem(item: VaultItem, masterKey: CryptoKey): Promise<D
   const flags: Partial<ItemFlags> = item.flags
     ? await openJson<Partial<ItemFlags>>(fileKey, item.flags, aad.flags(item.id)).catch(() => ({}))
     : {}
-  return { item, meta, flags: { ...DEFAULT_FLAGS, favorite: flags.favorite === true }, fileKey }
+  return { item, meta, flags: { ...flags, ...DEFAULT_FLAGS, favorite: flags.favorite === true }, fileKey }
 }
 
 export async function decryptThumbnail({ item, fileKey }: DecryptedItem, signal?: AbortSignal): Promise<Blob | null> {
@@ -53,6 +54,22 @@ export function isVideo(photo: DecryptedItem): boolean {
   return photo.meta.kind ? photo.meta.kind === 'video' : photo.meta.type.startsWith('video/')
 }
 
+const nameDates = new WeakMap<ItemMeta, number | null>()
+
 export function capturedAt(photo: DecryptedItem): number {
-  return photo.meta.takenAt ?? photo.meta.lastModified ?? Date.parse(photo.item.createdAt)
+  if (photo.meta.takenAt) return photo.meta.takenAt
+  let fromName = nameDates.get(photo.meta)
+  if (fromName === undefined) {
+    fromName = dateFromName(photo.meta.name)
+    nameDates.set(photo.meta, fromName)
+  }
+  return fromName ?? (photo.meta.lastModified || Date.parse(photo.item.createdAt))
+}
+
+export function isHidden(photo: DecryptedItem): boolean {
+  return photo.flags.archived === true || typeof photo.flags.trashedAt === 'number'
+}
+
+export function isTrashed(photo: DecryptedItem): boolean {
+  return typeof photo.flags.trashedAt === 'number'
 }

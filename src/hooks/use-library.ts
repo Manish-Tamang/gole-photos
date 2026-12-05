@@ -6,7 +6,8 @@ import { deleteItem, listItems, setItemFlags } from '#/server/functions/items'
 import { forgetThumbnail } from './use-thumbnail'
 import { useVault } from './use-vault'
 
-const byCaptureDate = (a: DecryptedItem, b: DecryptedItem) => capturedAt(b) - capturedAt(a)
+const byCaptureDate = (a: DecryptedItem, b: DecryptedItem) =>
+  capturedAt(b) - capturedAt(a) || (a.meta.name < b.meta.name ? 1 : a.meta.name > b.meta.name ? -1 : 0)
 
 async function openAll(items: VaultItem[], masterKey: CryptoKey) {
   const results = await Promise.allSettled(items.map((item) => openItem(item, masterKey)))

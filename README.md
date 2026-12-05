@@ -75,7 +75,7 @@ Uploads go in 3 MiB encrypted chunks, which stay under Vercel's 4.5 MB request l
 
 ## Android app
 
-A native Kotlin and Jetpack Compose app lives in [`android/`](android). The release APK is about 1.6 MB. It signs in with Google through the system account picker, decrypts on the phone with the same format as the web app, and backs up from the photo picker.
+A native Kotlin and Jetpack Compose app lives in [`android/`](android). The release APK is about 1.6 MB. It signs in with Google through the system account picker and decrypts on the phone with the same format as the web app. It backs up the camera folder (and any folders you choose) automatically in the background, and adds albums, archive, a bin, a storage view and a date scrubber.
 
 1. In the same Google Cloud project as the web client, create an **Android** OAuth client with package `com.manishtamang.golephotos` and your signing key's SHA-1.
 2. Build with JDK 17 and the Android SDK: `cd android && ./gradlew assembleRelease`. Put your signing details in `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).

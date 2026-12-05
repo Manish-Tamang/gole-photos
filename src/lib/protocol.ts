@@ -84,6 +84,9 @@ export type VaultItem = {
 
 export type ItemFlags = {
   favorite: boolean
+  archived?: boolean
+  trashedAt?: number | null
+  albums?: string[]
 }
 
 export type ItemMeta = {

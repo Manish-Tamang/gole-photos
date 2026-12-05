@@ -5,7 +5,7 @@ import { useUploads } from '#/hooks/use-uploads'
 import { useVault } from '#/hooks/use-vault'
 import { errorMessage } from '#/lib/format'
 import { buildMemories } from '#/lib/memories'
-import type { DecryptedItem } from '#/lib/vault/decrypt'
+import { isHidden, type DecryptedItem } from '#/lib/vault/decrypt'
 import { downloadPhotos } from '#/lib/vault/save'
 import { filterView, type View } from '#/lib/views'
 import { ConfirmDialog } from '#/components/ui/confirm-dialog'
@@ -46,7 +46,7 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
   }, [library.photos, view, deferredQuery])
 
   const memories = useMemo(
-    () => (view === 'photos' && !deferredQuery ? buildMemories(library.photos) : []),
+    () => (view === 'photos' && !deferredQuery ? buildMemories(library.photos.filter((photo) => !isHidden(photo))) : []),
     [library.photos, view, deferredQuery],
   )
 

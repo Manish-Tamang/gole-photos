@@ -62,7 +62,7 @@ Wrapping uses AES-256-GCM with a random 96-bit IV, stored as `{ iv, data }` in b
 | Metadata JSON | File key | `encript/v1/meta/{itemId}` | `{ iv, data }` on the item document |
 | Thumbnail | File key | `encript/v1/thumb/{itemId}` | File asset |
 | Chunk *i* of *n* | File key | `encript/v1/chunk/{itemId}/{i}/{n}` | File asset |
-| Flags JSON (`favorite`) | File key | `encript/v1/flags/{itemId}` | Optional `{ iv, data }` on the item document; absent means no flags |
+| Flags JSON (`favorite`, `archived`, `trashedAt`, `albums`) | File key | `encript/v1/flags/{itemId}` | Optional `{ iv, data }` on the item document; absent means no flags. Clients keep fields they don't know. |
 
 Binary blobs are `"ENC" 0x01 ‖ IV (12 bytes) ‖ ciphertext ‖ tag (16 bytes)`. Chunks hold at most 3 MiB of plaintext. The server rejects uploads without the magic prefix and anything over the maximum blob size.
 
