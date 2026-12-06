@@ -6,7 +6,7 @@ import {
   listItemsInputSchema,
   setFlagsInputSchema,
 } from '#/lib/protocol'
-import { createVaultItem, deleteAssets, deleteVaultItem, listVaultItems, setVaultItemFlags } from '../items.server'
+import { createVaultItem, deleteVaultItem, discardUnusedAssets, listVaultItems, setVaultItemFlags } from '../items.server'
 import { requireSession } from '../middleware'
 
 export const listItems = createServerFn({ method: 'GET' })
@@ -39,6 +39,6 @@ export const discardAssets = createServerFn({ method: 'POST' })
   .middleware([requireSession])
   .validator(discardAssetsInputSchema)
   .handler(async ({ data }) => {
-    await deleteAssets(data.assetIds)
+    await discardUnusedAssets(data.assetIds)
     return { ok: true as const }
   })

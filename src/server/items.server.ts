@@ -40,6 +40,17 @@ export async function deleteAssets(assetIds: string[]): Promise<void> {
   await Promise.allSettled(assetIds.map((assetId) => sanity().delete(assetId)))
 }
 
+export async function discardUnusedAssets(assetIds: string[]): Promise<void> {
+  const unique = [...new Set(assetIds)]
+  if (unique.length === 0) return
+  const { rows } = await db().query<{ id: string }>(
+    `select distinct asset as id from vault_items, unnest(array_append(chunks, thumb)) as asset where asset = any($1::text[])`,
+    [unique],
+  )
+  const used = new Set(rows.map((row) => row.id))
+  await deleteAssets(unique.filter((id) => !used.has(id)))
+}
+
 export async function listVaultItems(before: { createdAt: string; id: string } | null) {
   const { rows } = before
     ? await db().query<Row>(
