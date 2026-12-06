@@ -1,9 +1,10 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useLibrary } from '#/hooks/use-library'
 import { useSelection } from '#/hooks/use-selection'
 import { useUploads } from '#/hooks/use-uploads'
 import { useVault } from '#/hooks/use-vault'
+import { cn } from '#/lib/cn'
 import { errorMessage, formatBytes, formatDate } from '#/lib/format'
 import { buildMemories } from '#/lib/memories'
 import { isHidden, type DecryptedItem } from '#/lib/vault/decrypt'
@@ -19,6 +20,7 @@ import { Spinner } from '#/components/ui/spinner'
 import { AddPhotosDialog, AlbumNameDialog, AlbumPickerDialog } from './album-dialogs'
 import { AlbumsView } from './albums-view'
 import { AppHeader } from './app-header'
+import { DateScrubber } from './date-scrubber'
 import { DropOverlay } from './drop-overlay'
 import { EmptyState } from './empty-state'
 import { MemoriesRow } from './memories-row'
@@ -138,6 +140,10 @@ export function PhotosApp({ masterKey, view, album }: { masterKey: CryptoKey; vi
   }
 
   const showGrid = view !== 'albums' && view !== 'storage'
+  const scroller = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const scrubbing = showGrid && info.grouping !== 'none' && visible.length > 0
+  const [scrubberShown, setScrubberShown] = useState(false)
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
@@ -169,117 +175,129 @@ export function PhotosApp({ masterKey, view, album }: { masterKey: CryptoKey; vi
 
       <div className="flex min-h-0 flex-1">
         <Sidebar view={view} count={library.photos.length} storage={storage} />
-        <main className="mx-2 mb-2 min-w-0 flex-1 overflow-y-auto rounded-[28px] bg-panel px-4 pt-6 pb-24 sm:px-6 lg:mr-4 lg:mb-4 lg:ml-0">
-          <div className="grid gap-3 empty:hidden">
-            {library.error ? <Notice tone="danger">{library.error}</Notice> : null}
-            {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
-            {library.failed ? (
-              <Notice tone="warning">
-                {library.failed} {library.failed === 1 ? 'item' : 'items'} could not be decrypted with this vault key.
-              </Notice>
-            ) : null}
-          </div>
+        <div className="relative mx-2 mb-2 flex min-w-0 flex-1 lg:mr-4 lg:mb-4 lg:ml-0">
+          <main
+            id="library"
+            ref={scroller}
+            className={cn(
+              'min-w-0 flex-1 overflow-y-auto rounded-[28px] bg-panel px-4 pt-6 pb-24 sm:px-6',
+              scrubbing && scrubberShown && 'no-scrollbar pr-10 sm:pr-10',
+            )}
+          >
+            <div ref={content}>
+              <div className="grid gap-3 empty:hidden">
+                {library.error ? <Notice tone="danger">{library.error}</Notice> : null}
+                {actionError ? <Notice tone="danger">{actionError}</Notice> : null}
+                {library.failed ? (
+                  <Notice tone="warning">
+                    {library.failed} {library.failed === 1 ? 'item' : 'items'} could not be decrypted with this vault key.
+                  </Notice>
+                ) : null}
+              </div>
 
-          {title ? (
-            <div className="mb-6 flex flex-wrap items-center gap-3">
-              {view === 'album' ? (
-                <IconButton label="All albums" onClick={() => navigate({ to: '/', search: { view: 'albums' } })}>
-                  <Icon name="arrow_back" className="size-5" />
-                </IconButton>
+              {title ? (
+                <div className="mb-6 flex flex-wrap items-center gap-3">
+                  {view === 'album' ? (
+                    <IconButton label="All albums" onClick={() => navigate({ to: '/', search: { view: 'albums' } })}>
+                      <Icon name="arrow_back" className="size-5" />
+                    </IconButton>
+                  ) : null}
+                  <div className="min-w-0">
+                    <h1 className="truncate text-[28px] font-normal">{title}</h1>
+                    {showGrid && inView.length ? (
+                      <p className="text-[13px] text-muted">
+                        {inView.length} {inView.length === 1 ? 'item' : 'items'}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    {view === 'album' && album ? (
+                      <Button variant="secondary" size="sm" onClick={() => setAlbumDialog({ kind: 'add' })}>
+                        <Icon name="add" className="size-4" />
+                        Add photos
+                      </Button>
+                    ) : null}
+                    {view === 'album' && album && !albumMissing ? (
+                      <>
+                        <Menu
+                          trigger={({ toggle }) => (
+                            <IconButton label="Album options" onClick={toggle}>
+                              <Icon name="more_vert" className="size-5" />
+                            </IconButton>
+                          )}
+                          items={[
+                            { label: 'Rename album', icon: <Icon name="edit" className="size-5" />, onSelect: () => setAlbumDialog({ kind: 'rename' }) },
+                            { label: 'Delete album', icon: <Icon name="delete" className="size-5" />, onSelect: () => setConfirm({ kind: 'album' }) },
+                          ]}
+                        />
+                      </>
+                    ) : null}
+                    {view === 'albums' ? (
+                      <Button size="sm" onClick={() => setAlbumDialog({ kind: 'new' })}>
+                        <Icon name="add" className="size-4" />
+                        New album
+                      </Button>
+                    ) : null}
+                    {view === 'bin' && inView.length ? (
+                      <Button variant="secondary" size="sm" onClick={() => setConfirm({ kind: 'empty' })}>
+                        Empty bin
+                      </Button>
+                    ) : null}
+                    {view === 'largest' || view === 'smallest' ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => navigate({ to: '/', search: { view: view === 'largest' ? 'smallest' : 'largest' } })}
+                      >
+                        {view === 'largest' ? 'Smallest first' : 'Largest first'}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
-              <div className="min-w-0">
-                <h1 className="truncate text-[28px] font-normal">{title}</h1>
-                {showGrid && inView.length ? (
-                  <p className="text-[13px] text-muted">
-                    {inView.length} {inView.length === 1 ? 'item' : 'items'}
-                  </p>
-                ) : null}
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                {view === 'album' && album ? (
-                  <Button variant="secondary" size="sm" onClick={() => setAlbumDialog({ kind: 'add' })}>
-                    <Icon name="add" className="size-4" />
-                    Add photos
-                  </Button>
-                ) : null}
-                {view === 'album' && album && !albumMissing ? (
-                  <>
-                    <Menu
-                      trigger={({ toggle }) => (
-                        <IconButton label="Album options" onClick={toggle}>
-                          <Icon name="more_vert" className="size-5" />
-                        </IconButton>
-                      )}
-                      items={[
-                        { label: 'Rename album', icon: <Icon name="edit" className="size-5" />, onSelect: () => setAlbumDialog({ kind: 'rename' }) },
-                        { label: 'Delete album', icon: <Icon name="delete" className="size-5" />, onSelect: () => setConfirm({ kind: 'album' }) },
-                      ]}
-                    />
-                  </>
-                ) : null}
-                {view === 'albums' ? (
-                  <Button size="sm" onClick={() => setAlbumDialog({ kind: 'new' })}>
-                    <Icon name="add" className="size-4" />
-                    New album
-                  </Button>
-                ) : null}
-                {view === 'bin' && inView.length ? (
-                  <Button variant="secondary" size="sm" onClick={() => setConfirm({ kind: 'empty' })}>
-                    Empty bin
-                  </Button>
-                ) : null}
-                {view === 'largest' || view === 'smallest' ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => navigate({ to: '/', search: { view: view === 'largest' ? 'smallest' : 'largest' } })}
-                  >
-                    {view === 'largest' ? 'Smallest first' : 'Largest first'}
-                  </Button>
-                ) : null}
-              </div>
+
+              {view === 'bin' && inView.length ? (
+                <p className="mb-6 text-sm text-muted">Items stay in the bin until you restore them or delete them forever. They still use storage.</p>
+              ) : null}
+              {view === 'archive' && inView.length ? (
+                <p className="mb-6 text-sm text-muted">Archived items are hidden from Photos but stay in albums and search.</p>
+              ) : null}
+
+              <MemoriesRow memories={memories} onOpen={openMemory} />
+
+              {view === 'albums' ? (
+                <AlbumsView albums={albums} onNew={() => setAlbumDialog({ kind: 'new' })} />
+              ) : view === 'storage' ? (
+                <StorageView
+                  storage={storage}
+                  largest={filterView(library.photos, 'largest')[0]?.meta.size ?? null}
+                  videos={summarize(filterView(library.photos, 'videos'))}
+                  screenshots={summarize(filterView(library.photos, 'screenshots'))}
+                />
+              ) : visible.length ? (
+                <Timeline
+                  photos={visible}
+                  selected={selection.selected}
+                  onOpen={openPhoto}
+                  onToggle={selection.toggle}
+                  onSelectMany={selection.setMany}
+                  grouping={info.grouping}
+                  badge={view === 'largest' || view === 'smallest' ? sizeBadge : view === 'bin' ? binBadge : undefined}
+                />
+              ) : library.loading ? null : (
+                <EmptyState view={view} searching={deferredQuery.length > 0} />
+              )}
+
+              {library.loading ? (
+                <div className="flex h-16 items-center justify-center gap-2 text-[13px] text-muted">
+                  <Spinner className="size-4" />
+                  Decrypting your library
+                </div>
+              ) : null}
             </div>
-          ) : null}
-
-          {view === 'bin' && inView.length ? (
-            <p className="mb-6 text-sm text-muted">Items stay in the bin until you restore them or delete them forever. They still use storage.</p>
-          ) : null}
-          {view === 'archive' && inView.length ? (
-            <p className="mb-6 text-sm text-muted">Archived items are hidden from Photos but stay in albums and search.</p>
-          ) : null}
-
-          <MemoriesRow memories={memories} onOpen={openMemory} />
-
-          {view === 'albums' ? (
-            <AlbumsView albums={albums} onNew={() => setAlbumDialog({ kind: 'new' })} />
-          ) : view === 'storage' ? (
-            <StorageView
-              storage={storage}
-              largest={filterView(library.photos, 'largest')[0]?.meta.size ?? null}
-              videos={summarize(filterView(library.photos, 'videos'))}
-              screenshots={summarize(filterView(library.photos, 'screenshots'))}
-            />
-          ) : visible.length ? (
-            <Timeline
-              photos={visible}
-              selected={selection.selected}
-              onOpen={openPhoto}
-              onToggle={selection.toggle}
-              onSelectMany={selection.setMany}
-              grouping={info.grouping}
-              badge={view === 'largest' || view === 'smallest' ? sizeBadge : view === 'bin' ? binBadge : undefined}
-            />
-          ) : library.loading ? null : (
-            <EmptyState view={view} searching={deferredQuery.length > 0} />
-          )}
-
-          {library.loading ? (
-            <div className="flex h-16 items-center justify-center gap-2 text-[13px] text-muted">
-              <Spinner className="size-4" />
-              Decrypting your library
-            </div>
-          ) : null}
-        </main>
+          </main>
+          {scrubbing ? <DateScrubber key={`${view}:${album ?? ''}`} target={scroller} content={content} onEnabled={setScrubberShown} /> : null}
+        </div>
       </div>
 
       {viewer && viewerPhotos.length ? (

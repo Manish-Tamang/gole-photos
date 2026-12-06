@@ -2,7 +2,7 @@ import type { DecryptedItem } from '#/lib/vault/decrypt'
 import { groupTime, type Grouping } from '#/lib/views'
 
 export type DayGroup = { key: string; label: string; photos: DecryptedItem[] }
-export type MonthGroup = { key: string; label: string; days: DayGroup[] }
+export type MonthGroup = { key: string; label: string; short: string; year: number; days: DayGroup[] }
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
@@ -27,6 +27,8 @@ function monthLabel(date: Date, now: Date): string {
   }).format(date)
 }
 
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
+
 export function groupByMonth(photos: DecryptedItem[], grouping: Grouping = 'captured'): MonthGroup[] {
   const now = new Date()
   const months: MonthGroup[] = []
@@ -36,7 +38,7 @@ export function groupByMonth(photos: DecryptedItem[], grouping: Grouping = 'capt
     const dayKey = `${monthKey}-${date.getDate()}`
     let month = months.at(-1)
     if (month?.key !== monthKey) {
-      month = { key: monthKey, label: monthLabel(date, now), days: [] }
+      month = { key: monthKey, label: monthLabel(date, now), short: shortMonth.format(date), year: date.getFullYear(), days: [] }
       months.push(month)
     }
     let day = month.days.at(-1)

@@ -44,7 +44,7 @@ export function Timeline({ photos, selected, onOpen, onToggle, onSelectMany, gro
   return (
     <div className="grid gap-10">
       {months.map((month, monthIndex) => (
-        <section key={month.key} className="grid gap-7">
+        <section key={month.key} data-month-label={month.short} data-month-year={month.year} className="grid gap-7">
           {monthIndex > 0 || months.length > 1 ? (
             <h2 className="text-[32px] leading-none font-normal tracking-[-0.02em]">{month.label}</h2>
           ) : null}
