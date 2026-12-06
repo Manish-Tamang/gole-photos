@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -109,7 +110,7 @@ fun HomeScreen(vm: GoleViewModel) {
                             Icon(backupIcon(vm.backupEnabled, backup), contentDescription = "Backup")
                         }
                         IconButton(onClick = { account = true }) {
-                            Avatar(vm.email)
+                            Avatar(vm.email, vm.avatar)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -162,7 +163,16 @@ fun backupIcon(enabled: Boolean, status: BackupStatus): ImageVector = when {
 }
 
 @Composable
-fun Avatar(email: String?, size: Int = 30) {
+fun Avatar(email: String?, image: ImageBitmap?, size: Int = 30) {
+    if (image != null) {
+        Image(
+            image,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size.dp).clip(CircleShape),
+        )
+        return
+    }
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
         contentAlignment = Alignment.Center,
@@ -291,7 +301,7 @@ private fun AccountSheet(vm: GoleViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vm.email, 44)
+                Avatar(vm.email, vm.avatar, 44)
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("Signed in", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

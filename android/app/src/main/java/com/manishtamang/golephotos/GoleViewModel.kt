@@ -2,11 +2,14 @@ package com.manishtamang.golephotos
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +25,7 @@ import com.manishtamang.golephotos.data.MediaInspector
 import com.manishtamang.golephotos.data.Photo
 import com.manishtamang.golephotos.data.SessionStore
 import com.manishtamang.golephotos.data.Vault
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -80,6 +84,9 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var email by mutableStateOf<String?>(null)
         private set
+    var avatar by mutableStateOf<ImageBitmap?>(null)
+        private set
+    private val avatarFile = File(application.filesDir, "avatar")
     var vault by mutableStateOf<Vault?>(null)
         private set
     var photos by mutableStateOf<List<Photo>>(emptyList())
@@ -91,6 +98,11 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
     val uploads = mutableStateListOf<UploadTask>()
 
     init {
+        viewModelScope.launch {
+            avatar = withContext(Dispatchers.IO) {
+                runCatching { BitmapFactory.decodeFile(avatarFile.path)?.asImageBitmap() }.getOrNull()
+            }
+        }
         viewModelScope.launch {
             Backup.uploaded.collect { photo -> if (vault != null) add(photo) }
         }
@@ -203,7 +215,9 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
             phase = Phase.Opening
             try {
                 val key = client.libraryKey()
-                email = runCatching { client.me() }.getOrNull()
+                val profile = runCatching { client.me() }.getOrNull()
+                email = profile?.email
+                profile?.image?.let { loadAvatar(client, it) }
                 val library = Vault(client, Crypto.aesKey(key), getApplication())
                 withContext(Dispatchers.IO) { library.clearPlainFiles() }
                 api = client
@@ -460,6 +474,18 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
         reset("Your session ended. Sign in again.")
     }
 
+    private fun loadAvatar(client: Api, url: String) {
+        viewModelScope.launch {
+            val image = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = client.download(url.replace(Regex("=s\\d+(-c)?$"), "=s192-c"))
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { avatarFile.writeBytes(bytes) }
+                }.getOrNull()
+            }
+            if (image != null && phase !is Phase.SignedOut) avatar = image.asImageBitmap()
+        }
+    }
+
     private fun reset(error: String?) {
         Backup.stop()
         backup.clear()
@@ -473,6 +499,8 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
         api = null
         vault = null
         email = null
+        avatar = null
+        avatarFile.delete()
         photos = emptyList()
         uploads.clear()
         tab = Tab.Photos

@@ -13,6 +13,8 @@ class ApiException(val status: Int, message: String) : IOException(message) {
     val sessionExpired: Boolean get() = status == 401
 }
 
+data class Profile(val email: String, val name: String, val image: String?)
+
 class Api(baseUrl: String, @Volatile var token: String? = null) {
     private val base = baseUrl.trimEnd('/')
 
@@ -80,7 +82,11 @@ class Api(baseUrl: String, @Volatile var token: String? = null) {
         call("/api/auth/sign-out", "POST", JSONObject())
     }
 
-    suspend fun me(): String = call("/api/mobile/me").getString("email")
+    suspend fun me(): Profile {
+        val json = call("/api/mobile/me")
+        val image = if (json.isNull("image")) null else json.optString("image").takeIf { it.startsWith("https://") }
+        return Profile(json.getString("email"), json.optString("name"), image)
+    }
 
     suspend fun libraryKey(): ByteArray = Crypto.fromBase64(call("/api/mobile/key").getString("key"))
 
