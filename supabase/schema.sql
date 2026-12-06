@@ -55,10 +55,24 @@ create table if not exists vault_key (
   created_at timestamptz not null default now()
 );
 
+create table if not exists vault_items (
+  id uuid primary key,
+  created_at timestamptz not null default date_trunc('milliseconds', now()),
+  updated_at timestamptz not null default now(),
+  key jsonb not null,
+  meta jsonb not null,
+  flags jsonb,
+  thumb text,
+  chunks text[] not null
+);
+
+create index if not exists vault_items_created_idx on vault_items (created_at desc, id desc);
+
 alter table "user" enable row level security;
 alter table "session" enable row level security;
 alter table "account" enable row level security;
 alter table "verification" enable row level security;
 alter table vault_key enable row level security;
+alter table vault_items enable row level security;
 
-revoke all on "user", "session", "account", "verification", vault_key from anon, authenticated;
+revoke all on "user", "session", "account", "verification", vault_key, vault_items from anon, authenticated;

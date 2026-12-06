@@ -1,70 +1,90 @@
 import '@tanstack/react-start/server-only'
-import { randomUUID } from 'node:crypto'
-import { FORMAT_VERSION, PAGE_SIZE, type CreateItemInput, type Sealed, type VaultItem } from '#/lib/protocol'
+import { PAGE_SIZE, type CreateItemInput, type Sealed, type VaultItem } from '#/lib/protocol'
+import { db } from './db.server'
+import { env } from './env.server'
 import { HttpError } from './middleware'
-import { ITEM_TYPE, itemDocumentId, sanity } from './sanity.server'
+import { sanity } from './sanity.server'
 
-const reference = (assetId: string) => ({ _type: 'reference' as const, _ref: assetId })
+type Row = {
+  id: string
+  created_at: Date
+  key: Sealed
+  meta: Sealed
+  flags: Sealed | null
+  thumb: string | null
+  chunks: string[]
+}
 
-const ITEM_PROJECTION = `{
-  "id": itemId,
-  "createdAt": _createdAt,
-  key,
-  meta,
-  flags,
-  "thumb": thumb->url,
-  "chunks": chunks[]->url
-}`
+const COLUMNS = 'id, created_at, key, meta, flags, thumb, chunks'
+
+export function assetUrl(assetId: string): string {
+  const match = /^file-([a-f0-9]{40})-([a-z0-9]{1,16})$/.exec(assetId)
+  if (!match) throw new Error('Unexpected asset id')
+  const { SANITY_PROJECT_ID, SANITY_DATASET } = env()
+  return `https://cdn.sanity.io/files/${SANITY_PROJECT_ID}/${SANITY_DATASET}/${match[1]}.${match[2]}`
+}
+
+function toItem(row: Row): VaultItem {
+  return {
+    id: row.id,
+    createdAt: row.created_at.toISOString(),
+    key: row.key,
+    meta: row.meta,
+    flags: row.flags,
+    thumb: row.thumb ? assetUrl(row.thumb) : null,
+    chunks: row.chunks.map(assetUrl),
+  }
+}
 
 export async function deleteAssets(assetIds: string[]): Promise<void> {
   await Promise.allSettled(assetIds.map((assetId) => sanity().delete(assetId)))
 }
 
 export async function listVaultItems(before: { createdAt: string; id: string } | null) {
-  const items = await sanity().fetch<VaultItem[]>(
-    `*[_type == $type && (!defined($at) || _createdAt < $at || (_createdAt == $at && _id < $cursorId))]
-      | order(_createdAt desc, _id desc)[0...$limit]${ITEM_PROJECTION}`,
-    {
-      type: ITEM_TYPE,
-      at: before?.createdAt ?? null,
-      cursorId: before ? itemDocumentId(before.id) : null,
-      limit: PAGE_SIZE,
-    },
-  )
-  return { items, hasMore: items.length === PAGE_SIZE }
+  const { rows } = before
+    ? await db().query<Row>(
+        `select ${COLUMNS} from vault_items where (created_at, id) < ($1::timestamptz, $2::uuid)
+         order by created_at desc, id desc limit $3`,
+        [before.createdAt, before.id, PAGE_SIZE],
+      )
+    : await db().query<Row>(`select ${COLUMNS} from vault_items order by created_at desc, id desc limit $1`, [PAGE_SIZE])
+  return { items: rows.map(toItem), hasMore: rows.length === PAGE_SIZE }
+}
+
+async function assertAssetsExist(assetIds: string[]): Promise<void> {
+  const unique = [...new Set(assetIds)]
+  const found = await sanity().fetch<number>(`count(*[_type == "sanity.fileAsset" && _id in $ids])`, { ids: unique })
+  if (found !== unique.length) throw new HttpError(400, 'Some uploaded parts are missing')
 }
 
 export async function createVaultItem(data: CreateItemInput): Promise<VaultItem> {
-  const _id = itemDocumentId(data.id)
-  await sanity().create({
-    _id,
-    _type: ITEM_TYPE,
-    itemId: data.id,
-    version: FORMAT_VERSION,
-    key: data.key,
-    meta: data.meta,
-    thumb: data.thumb ? reference(data.thumb) : null,
-    chunks: data.chunks.map((assetId) => ({ _key: randomUUID(), ...reference(assetId) })),
-  })
-  const created = await sanity().fetch<VaultItem | null>(`*[_id == $id][0]${ITEM_PROJECTION}`, { id: _id })
-  if (!created) throw new HttpError(500, 'Item was not saved')
-  return created
+  await assertAssetsExist([...data.chunks, ...(data.thumb ? [data.thumb] : [])])
+  const { rows } = await db().query<Row>(
+    `insert into vault_items (id, key, meta, thumb, chunks) values ($1, $2, $3, $4, $5)
+     on conflict (id) do nothing returning ${COLUMNS}`,
+    [data.id, data.key, data.meta, data.thumb, data.chunks],
+  )
+  const created = rows[0]
+  if (!created) throw new HttpError(409, 'Item already exists')
+  return toItem(created)
 }
 
 export async function deleteVaultItem(itemId: string): Promise<void> {
-  const id = itemDocumentId(itemId)
-  const refs = await sanity().fetch<{ thumb: string | null; chunks: string[] } | null>(
-    `*[_id == $id][0]{ "thumb": thumb._ref, "chunks": chunks[]._ref }`,
-    { id },
+  const { rows } = await db().query<Pick<Row, 'thumb' | 'chunks'>>(
+    'delete from vault_items where id = $1 returning thumb, chunks',
+    [itemId],
   )
-  if (!refs) throw new HttpError(404, 'Item not found')
-  await sanity().delete(id)
-  await deleteAssets([...refs.chunks, ...(refs.thumb ? [refs.thumb] : [])])
+  const removed = rows[0]
+  if (!removed) throw new HttpError(404, 'Item not found')
+  await deleteAssets([...removed.chunks, ...(removed.thumb ? [removed.thumb] : [])])
 }
 
 export async function setVaultItemFlags(itemId: string, flags: Sealed): Promise<void> {
-  const id = itemDocumentId(itemId)
-  const exists = await sanity().fetch<string | null>(`*[_id == $id][0]._id`, { id })
-  if (!exists) throw new HttpError(404, 'Item not found')
-  await sanity().patch(id).set({ flags }).commit()
+  const { rowCount } = await db().query('update vault_items set flags = $2, updated_at = now() where id = $1', [itemId, flags])
+  if (!rowCount) throw new HttpError(404, 'Item not found')
+}
+
+export async function sampleItemKey(): Promise<{ id: string; key: Sealed } | null> {
+  const { rows } = await db().query<{ id: string; key: Sealed }>('select id, key from vault_items limit 1')
+  return rows[0] ?? null
 }

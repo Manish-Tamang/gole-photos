@@ -11,8 +11,8 @@ Gole Photos encrypts everything before it reaches Sanity, but the library key is
 | Protected against | How |
 | --- | --- |
 | Someone who gets an asset URL | Sanity assets are always public on the CDN. Every byte is ciphertext. |
-| Anyone querying a public dataset | Item documents use dotted IDs (`encript.*`), which Sanity never serves without a token. |
-| Sanity, or a leaked Sanity token | Documents hold only wrapped file keys and sealed metadata. The library key is not in Sanity. |
+| Anyone querying a public dataset | Item records live in Supabase, not Sanity. The dataset only holds encrypted files and the legacy vault document, which uses a dotted ID (`encript.vault`) that Sanity never serves without a token. |
+| Sanity, or a leaked Sanity token | Sanity holds only ciphertext blobs. Wrapped file keys and sealed metadata are in Supabase, and the library key is not in Sanity. |
 | A leaked Supabase database alone | The library key is stored wrapped with `VAULT_KEY_SECRET`, which lives only in the server environment. |
 | Other Google accounts | Only verified emails in `ALLOWED_EMAILS` can create an account or use a session, checked on every request. |
 | CSRF, clickjacking, script injection | `Sec-Fetch-Site`/`Origin` checks on mutations, Better Auth origin checks, nonce-based CSP, `frame-ancestors 'none'`. |
@@ -22,7 +22,7 @@ Not protected against, by design:
 - **Someone who controls your Google account** can sign in and open the library.
 - **Someone with both your Supabase database and your server environment**, or with your running server, can decrypt everything.
 - **Losing `VAULT_KEY_SECRET`.** The stored key can't be unwrapped without it. If the library came from a passphrase vault, the passphrase still recovers it: clear the `vault_key` row and sign in again.
-- **Metadata visible to Sanity:** item count, upload times and approximate size (chunk count).
+- **Metadata visible to Sanity and Supabase:** item count, upload times and approximate size (chunk count).
 - **Asset listing on a public dataset:** anyone with the project ID and dataset name can list and download the encrypted blobs, but not decrypt them.
 - **A malicious server operator** serving modified JavaScript. Self-host it.
 
@@ -59,10 +59,10 @@ Wrapping uses AES-256-GCM with a random 96-bit IV, stored as `{ iv, data }` in b
 
 | Payload | Key | AAD | Stored as |
 | --- | --- | --- | --- |
-| Metadata JSON | File key | `encript/v1/meta/{itemId}` | `{ iv, data }` on the item document |
+| Metadata JSON | File key | `encript/v1/meta/{itemId}` | `{ iv, data }` in the item's `vault_items` row |
 | Thumbnail | File key | `encript/v1/thumb/{itemId}` | File asset |
 | Chunk *i* of *n* | File key | `encript/v1/chunk/{itemId}/{i}/{n}` | File asset |
-| Flags JSON (`favorite`, `archived`, `trashedAt`, `albums`) | File key | `encript/v1/flags/{itemId}` | Optional `{ iv, data }` on the item document; absent means no flags. Clients keep fields they don't know. |
+| Flags JSON (`favorite`, `archived`, `trashedAt`, `albums`) | File key | `encript/v1/flags/{itemId}` | Optional `{ iv, data }` in the item's `vault_items` row; absent means no flags. Clients keep fields they don't know. |
 
 Binary blobs are `"ENC" 0x01 ‖ IV (12 bytes) ‖ ciphertext ‖ tag (16 bytes)`. Chunks hold at most 3 MiB of plaintext. The server rejects uploads without the magic prefix and anything over the maximum blob size.
 

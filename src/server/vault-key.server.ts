@@ -5,7 +5,7 @@ import type { Sealed } from '#/lib/protocol'
 import { db } from './db.server'
 import { env } from './env.server'
 import { HttpError } from './middleware'
-import { itemDocumentId, sanity, VAULT_ID } from './sanity.server'
+import { sanity, VAULT_ID } from './sanity.server'
 
 const AAD = Buffer.from('gole-photos/vault-key/v1')
 const KEY_BYTES = 32
@@ -62,11 +62,11 @@ export function createVaultKey(): Promise<Buffer> {
   return storeVaultKey(randomBytes(KEY_BYTES))
 }
 
-export function opensItemKey(key: Buffer, item: { _id: string; key: Sealed }): boolean {
+export function opensItemKey(key: Buffer, item: { id: string; key: Sealed }): boolean {
   try {
     const data = Buffer.from(item.key.data, 'base64')
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(item.key.iv, 'base64'))
-    decipher.setAAD(aad.key(item._id.slice(itemDocumentId('').length)))
+    decipher.setAAD(aad.key(item.id))
     decipher.setAuthTag(data.subarray(data.length - TAG_BYTES))
     decipher.update(data.subarray(0, data.length - TAG_BYTES))
     decipher.final()

@@ -5,7 +5,8 @@ import { allowedUser } from '../auth.server'
 import { hashAuthKey, safeEqual } from '../crypto.server'
 import { HttpError, requireSession } from '../middleware'
 import { authLimiter } from '../rate-limit.server'
-import { ITEM_TYPE, sanity, VAULT_ID } from '../sanity.server'
+import { sampleItemKey } from '../items.server'
+import { sanity, VAULT_ID } from '../sanity.server'
 import { hasVaultKey, libraryKey, opensItemKey, storeVaultKey } from '../vault-key.server'
 
 type PassphraseVault = { kdf: KdfParams; wrappedKey: Sealed; authVerifier: string }
@@ -42,9 +43,7 @@ export const moveVaultKey = createServerFn({ method: 'POST' })
     }
 
     const masterKey = Buffer.from(data.masterKey, 'base64')
-    const sample = await sanity().fetch<{ _id: string; key: Sealed } | null>(`*[_type == $type][0]{ _id, key }`, {
-      type: ITEM_TYPE,
-    })
+    const sample = await sampleItemKey()
     if (sample && !opensItemKey(masterKey, sample)) throw new HttpError(400, 'That key does not open your library')
 
     const stored = await storeVaultKey(masterKey)
