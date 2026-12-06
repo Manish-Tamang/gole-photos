@@ -65,7 +65,7 @@ export type Sealed = z.infer<typeof sealedSchema>
 export type KdfParams = z.infer<typeof kdfSchema>
 export type CreateItemInput = z.infer<typeof createItemInputSchema>
 
-export type VaultUser = { email: string; name: string }
+export type VaultUser = { email: string; name: string; image: string | null }
 
 export type VaultStatus =
   | { user: null }

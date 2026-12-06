@@ -7,6 +7,7 @@ import { useVault } from '#/hooks/use-vault'
 import { cn } from '#/lib/cn'
 import { errorMessage, formatBytes, formatDate } from '#/lib/format'
 import { buildMemories } from '#/lib/memories'
+import type { VaultUser } from '#/lib/protocol'
 import { isHidden, type DecryptedItem } from '#/lib/vault/decrypt'
 import { downloadPhotos } from '#/lib/vault/save'
 import { albumsOf, filterView, listAlbums, storageOf, VIEW_INFO, type View } from '#/lib/views'
@@ -42,7 +43,9 @@ const sizeBadge = (photo: DecryptedItem) => formatBytes(photo.meta.size)
 const binBadge = (photo: DecryptedItem) =>
   typeof photo.flags.trashedAt === 'number' ? `Deleted ${formatDate(photo.flags.trashedAt).split(',')[0]}` : null
 
-export function PhotosApp({ masterKey, view, album }: { masterKey: CryptoKey; view: View; album?: string }) {
+type PhotosAppProps = { masterKey: CryptoKey; user: VaultUser; view: View; album?: string }
+
+export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
   const { signOut } = useVault()
   const navigate = useNavigate()
   const library = useLibrary(masterKey)
@@ -166,7 +169,7 @@ export function PhotosApp({ masterKey, view, album }: { masterKey: CryptoKey; vi
           onDeleteForever={() => setConfirm({ kind: 'forever', photos: selectedPhotos })}
         />
       ) : (
-        <AppHeader query={query} onQuery={setQuery} onFiles={uploads.add} onSignOut={signOut} />
+        <AppHeader user={user} query={query} onQuery={setQuery} onFiles={uploads.add} onSignOut={signOut} />
       )}
 
       <div className="lg:hidden">

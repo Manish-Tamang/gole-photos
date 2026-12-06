@@ -45,7 +45,7 @@ function Home() {
     )
   }
 
-  if (masterKey) return <PhotosApp masterKey={masterKey} view={view} album={album} />
+  if (masterKey) return <PhotosApp masterKey={masterKey} user={status.user} view={view} album={album} />
 
   if (status.key === 'move') {
     return (

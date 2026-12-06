@@ -5,7 +5,7 @@ export function contentSecurityPolicy(nonce: string, sanityCdn: string): string 
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
     `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' blob: data:`,
+    `img-src 'self' blob: data: https://*.googleusercontent.com`,
     `media-src 'self' blob:`,
     `font-src 'self'`,
     `connect-src 'self' ${sanityCdn}`,

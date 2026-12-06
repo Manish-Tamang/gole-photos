@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 type MenuItem = { label: string; icon: ReactNode; onSelect: () => void }
 
-export function Menu({ trigger, items }: { trigger: (props: { open: boolean; toggle: () => void }) => ReactNode; items: MenuItem[] }) {
+type MenuProps = {
+  trigger: (props: { open: boolean; toggle: () => void }) => ReactNode
+  items: MenuItem[]
+  header?: ReactNode
+}
+
+export function Menu({ trigger, items, header }: MenuProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -24,6 +30,7 @@ export function Menu({ trigger, items }: { trigger: (props: { open: boolean; tog
       {trigger({ open, toggle: () => setOpen((value) => !value) })}
       {open ? (
         <ul role="menu" className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl bg-raised py-2 shadow-xl ring-1 ring-line">
+          {header ? <li role="presentation">{header}</li> : null}
           {items.map((item) => (
             <li key={item.label}>
               <button

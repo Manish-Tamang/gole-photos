@@ -54,12 +54,22 @@ export function auth() {
   return instance
 }
 
-export type AllowedUser = { id: string; email: string; name: string }
+export type AllowedUser = { id: string; email: string; name: string; image: string | null }
+
+function profileImage(value: string | null | undefined): string | null {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname.endsWith('.googleusercontent.com') ? url.href : null
+  } catch {
+    return null
+  }
+}
 
 export async function allowedUser(headers: Headers): Promise<AllowedUser | null> {
   const session = await auth().api.getSession({ headers })
   if (!session) return null
-  const { id, email, name, emailVerified } = session.user
+  const { id, email, name, emailVerified, image } = session.user
   if (!emailVerified || !isAllowedEmail(email)) return null
-  return { id, email, name }
+  return { id, email, name, image: profileImage(image) }
 }

@@ -18,7 +18,7 @@ function passphraseVault(): Promise<PassphraseVault | null> {
 export const getVaultStatus = createServerFn({ method: 'GET' }).handler(async (): Promise<VaultStatus> => {
   const user = await allowedUser(getRequestHeaders())
   if (!user) return { user: null }
-  const profile = { email: user.email, name: user.name }
+  const profile = { email: user.email, name: user.name, image: user.image }
   if (await hasVaultKey()) return { user: profile, key: 'ready' }
   const vault = await passphraseVault()
   if (!vault) return { user: profile, key: 'ready' }
