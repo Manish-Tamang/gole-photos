@@ -172,6 +172,8 @@ function Stage({ photo }: { photo: DecryptedItem }) {
   const [slow, setSlow] = useState(false)
   const [streaming, setStreaming] = useState(false)
   const [streamFailed, setStreamFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [resumeAt, setResumeAt] = useState(0)
   const { width, height } = photo.meta
 
   useEffect(() => {
@@ -213,7 +215,7 @@ function Stage({ photo }: { photo: DecryptedItem }) {
       active = false
       stopProgress(id, onProgress)
     }
-  }, [id, video, streamFailed])
+  }, [id, video, streamFailed, attempt])
 
   useEffect(() => {
     if (url) return
@@ -238,11 +240,19 @@ function Stage({ photo }: { photo: DecryptedItem }) {
             src={url}
             poster={thumbnail}
             box={box}
-            onError={() => {
+            startTime={resumeAt || undefined}
+            onError={(time) => {
               if (streaming && !streamFailed) {
                 setStreaming(false)
-                setStreamFailed(true)
                 setUrl(null)
+                if (time > 0 || attempt < 1) {
+                  if (time > 0) setResumeAt(time)
+                  if (attempt < 3) {
+                    setAttempt((value) => value + 1)
+                    return
+                  }
+                }
+                setStreamFailed(true)
                 return
               }
               setError('This browser cannot play this video format. Download it to watch.')

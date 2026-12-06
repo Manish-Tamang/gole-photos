@@ -1,8 +1,9 @@
 const CHUNK_SIZE = 3 * 1024 * 1024
 const MAGIC = [0x45, 0x4e, 0x43, 0x01]
 const IV_LENGTH = 12
-const MAX_CACHED = 8
-const READ_AHEAD = 2
+const MAX_CACHED = 12
+const READ_AHEAD = 3
+const MAX_RESPONSE_CHUNKS = 2
 const PREFIX = '/__stream/'
 
 const streams = new Map()
@@ -111,6 +112,8 @@ async function serve(event, token) {
     if (start >= size || start > end) {
       return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
     }
+    const first = Math.floor(start / CHUNK_SIZE)
+    end = Math.min(end, (first + MAX_RESPONSE_CHUNKS) * CHUNK_SIZE - 1)
   }
   const headers = {
     'Content-Type': stream.type,
@@ -130,7 +133,7 @@ async function serve(event, token) {
           const index = Math.floor(position / CHUNK_SIZE)
           const data = await load(stream, index)
           for (let ahead = index + 1; ahead <= index + READ_AHEAD; ahead++) {
-            if (ahead < stream.urls.length && ahead * CHUNK_SIZE <= end) load(stream, ahead).catch(() => undefined)
+            if (ahead < stream.urls.length) load(stream, ahead).catch(() => undefined)
           }
           const offset = position - index * CHUNK_SIZE
           const stop = Math.min(data.length, end - index * CHUNK_SIZE + 1)
