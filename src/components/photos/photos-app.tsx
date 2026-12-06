@@ -49,7 +49,12 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
   const { signOut } = useVault()
   const navigate = useNavigate()
   const library = useLibrary(masterKey)
-  const uploads = useUploads(masterKey, library.add)
+  const knownFiles = useRef<ReadonlySet<string>>(new Set())
+  knownFiles.current = useMemo(
+    () => new Set(library.photos.map((photo) => `${photo.meta.name}|${photo.meta.size}`)),
+    [library.photos],
+  )
+  const uploads = useUploads(masterKey, library.add, useCallback(() => knownFiles.current, []))
   const selection = useSelection()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
@@ -382,7 +387,7 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
         />
       ) : null}
 
-      <UploadPanel tasks={uploads.tasks} onClear={uploads.clearFinished} />
+      <UploadPanel tasks={uploads.tasks} onRetry={uploads.retryFailed} onClear={uploads.clearFinished} />
       <DropOverlay onFiles={uploads.add} />
     </div>
   )

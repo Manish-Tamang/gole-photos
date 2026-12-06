@@ -2,7 +2,7 @@ import { aad, createFileKey, sealBytes, sealJson } from '#/lib/crypto'
 import { CHUNK_SIZE, MAX_FILE_BYTES, type ItemMeta, type VaultItem } from '#/lib/protocol'
 import { createItem } from '#/server/functions/items'
 import { inspectMedia } from './media'
-import { discard, uploadBlob } from './transport'
+import { discard, uploadBlob, withRetry } from './transport'
 
 export type UploadProgress = { uploaded: number; total: number }
 
@@ -60,15 +60,12 @@ export async function encryptAndUpload(
       onProgress({ uploaded: progress, total })
     }
 
-    return await createItem({
-      data: {
-        id,
-        key: wrappedKey,
-        meta: await sealJson(fileKey, meta, aad.meta(id)),
-        thumb: thumbId,
-        chunks,
-      },
-    })
+    const sealedMeta = await sealJson(fileKey, meta, aad.meta(id))
+    return await withRetry(
+      () => createItem({ data: { id, key: wrappedKey, meta: sealedMeta, thumb: thumbId, chunks } }),
+      (error) => !(error instanceof Error && /already exists|not signed in|session expired|invalid/i.test(error.message)),
+      signal,
+    )
   } catch (error) {
     await discard(uploaded)
     throw error

@@ -1,6 +1,29 @@
 import { discardAssets } from '#/server/functions/items'
 
-export async function uploadBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<string> {
+class RetryableError extends Error {}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export async function withRetry<T>(run: () => Promise<T>, retryable: (error: unknown) => boolean, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run()
+    } catch (error) {
+      if (signal?.aborted || attempt >= 3 || !retryable(error)) throw error
+      await pause(1000 * 2 ** attempt + Math.random() * 500)
+    }
+  }
+}
+
+export function uploadBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<string> {
+  return withRetry(
+    () => sendBlob(bytes, signal),
+    (error) => error instanceof RetryableError || (error instanceof TypeError && !signal?.aborted),
+    signal,
+  )
+}
+
+async function sendBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<string> {
   const response = await fetch('/api/blob', {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
@@ -9,6 +32,9 @@ export async function uploadBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortS
     signal,
   })
   const body = (await response.json().catch(() => ({}))) as { assetId?: string; error?: string }
+  if (response.status === 429 || response.status >= 500) {
+    throw new RetryableError(body.error ?? `Upload failed (${response.status})`)
+  }
   if (!response.ok || !body.assetId) throw new Error(body.error ?? `Upload failed (${response.status})`)
   return body.assetId
 }
