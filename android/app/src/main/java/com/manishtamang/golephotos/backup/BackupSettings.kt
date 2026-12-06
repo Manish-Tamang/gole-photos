@@ -1,9 +1,10 @@
 package com.manishtamang.golephotos.backup
 
 import android.content.Context
+import com.manishtamang.golephotos.data.UploadJournal
 import java.io.File
 
-class BackupSettings(context: Context) {
+class BackupSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("backup", Context.MODE_PRIVATE)
     private val ledgerFile = File(context.filesDir, "backup-ledger.txt")
 
@@ -36,6 +37,7 @@ class BackupSettings(context: Context) {
     fun clear() {
         prefs.edit().clear().apply()
         ledgerFile.delete()
+        UploadJournal.clearAll(context)
     }
 
     private companion object {

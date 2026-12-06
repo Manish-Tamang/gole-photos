@@ -8,19 +8,22 @@ import com.manishtamang.golephotos.data.ApiException
 import com.manishtamang.golephotos.data.Crypto
 import com.manishtamang.golephotos.data.Photo
 import com.manishtamang.golephotos.data.SessionStore
+import com.manishtamang.golephotos.data.UploadJournal
 import com.manishtamang.golephotos.data.Vault
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class BackupStatus(
     val running: Boolean = false,
@@ -34,7 +37,9 @@ data class BackupStatus(
 )
 
 object Backup {
+    private const val WORKERS = 3
     private val lock = Mutex()
+    private val guard = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
@@ -67,6 +72,16 @@ object Backup {
         status.update { it.copy(running = false, current = null, waiting = reason) }
     }
 
+    private suspend fun dropStaleJournals(context: Context, api: Api, waiting: List<DeviceItem>, ids: Set<String>) {
+        val active = waiting.mapTo(hashSetOf()) { UploadJournal.fileName(it.ledgerKey) }
+        for (journal in UploadJournal.all(context)) {
+            if (journal.name in active) continue
+            val state = journal.read()
+            if (state != null && state.id !in ids) runCatching { api.discard(state.assets) }
+            journal.clear()
+        }
+    }
+
     suspend fun run(context: Context) {
         if (!lock.tryLock()) return
         try {
@@ -90,7 +105,7 @@ object Backup {
         val folders = settings.folderIds(DeviceMedia.folders(context))
         val ledger = settings.ledger()
         val pending = DeviceMedia.items(context, folders).filter { it.ledgerKey !in ledger }
-        if (pending.isEmpty()) {
+        if (pending.isEmpty() && UploadJournal.all(context).isEmpty()) {
             status.update { BackupStatus(finishedAt = System.currentTimeMillis()) }
             return
         }
@@ -99,43 +114,81 @@ object Backup {
         val api = Api(server, token)
         try {
             val vault = Vault(api, Crypto.aesKey(api.libraryKey()), context)
-            val known = vault.loadAll {}.mapTo(hashSetOf()) { "${it.meta.name}|${it.meta.size}" }
-            val (present, missing) = pending.partition { it.matchKey in known }
+            val library = vault.loadAll {}
+            val known = library.mapTo(hashSetOf()) { "${it.meta.name}|${it.meta.size}" }
+            val (present, waiting) = pending.partition { it.matchKey in known }
             present.forEach { settings.record(it.ledgerKey) }
+            dropStaleJournals(context, api, waiting, library.mapTo(hashSetOf()) { it.item.id })
+            val missing = waiting.sortedByDescending { UploadJournal.of(context, it.ledgerKey).exists() }
             if (missing.isEmpty()) {
                 status.update { BackupStatus(finishedAt = System.currentTimeMillis()) }
                 return
             }
             status.update { it.copy(total = missing.size, current = null) }
+            BackupService.promote(context)
+            val seen = ConcurrentHashMap.newKeySet<String>().apply { addAll(known) }
+            val queue = ArrayDeque(missing)
+            val active = ConcurrentHashMap<String, Float>()
             var done = 0
             var failed = 0
-            for (item in missing) {
-                currentCoroutineContext().ensureActive()
-                if (!BackupSettings(context).enabled) return wait("Backup is off")
-                if (settings.wifiOnly && !unmetered(context)) return wait("Waiting for Wi-Fi")
-                if (item.matchKey in known) {
-                    settings.record(item.ledgerKey)
-                } else {
-                    status.update { it.copy(current = item.name, progress = 0f, waiting = null) }
-                    try {
-                        val photo = vault.upload(item.toPicked(), item.takenAt) { sent, total ->
-                            status.update { it.copy(progress = if (total > 0) sent.toFloat() / total else 0f) }
+            var stop: String? = null
+
+            suspend fun next(): DeviceItem? = guard.withLock {
+                if (stop != null) null else queue.removeFirstOrNull()
+            }
+
+            suspend fun halt(reason: String) = guard.withLock { if (stop == null) stop = reason }
+
+            suspend fun finish(item: DeviceItem, error: Boolean) {
+                guard.withLock {
+                    done++
+                    if (error) failed++
+                    active.remove(item.ledgerKey)
+                    status.update { it.copy(done = done, failed = failed, progress = active.values.sum()) }
+                }
+            }
+
+            coroutineScope {
+                repeat(WORKERS) {
+                    launch {
+                        while (true) {
+                            ensureActive()
+                            if (!BackupSettings(context).enabled) return@launch halt("Backup is off")
+                            if (settings.wifiOnly && !unmetered(context)) return@launch halt("Waiting for Wi-Fi")
+                            val item = next() ?: return@launch
+                            if (item.matchKey in seen) {
+                                settings.record(item.ledgerKey)
+                                finish(item, error = false)
+                                continue
+                            }
+                            active[item.ledgerKey] = 0f
+                            status.update { it.copy(current = item.name, waiting = null) }
+                            BackupService.promote(context)
+                            try {
+                                val photo = vault.upload(item.toPicked(), item.takenAt, UploadJournal.of(context, item.ledgerKey)) { sent, total ->
+                                    if (active.containsKey(item.ledgerKey)) {
+                                        active[item.ledgerKey] = if (total > 0) sent.toFloat() / total else 0f
+                                        status.update { it.copy(progress = active.values.sum()) }
+                                    }
+                                }
+                                seen += item.matchKey
+                                settings.record(item.ledgerKey)
+                                uploaded.tryEmit(photo)
+                                finish(item, error = false)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: ApiException) {
+                                finish(item, error = true)
+                                if (error.sessionExpired) return@launch halt("Sign in again to back up")
+                            } catch (error: Exception) {
+                                finish(item, error = true)
+                                if (!online(context)) return@launch halt("Waiting for a connection")
+                            }
                         }
-                        known += item.matchKey
-                        settings.record(item.ledgerKey)
-                        uploaded.tryEmit(photo)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: ApiException) {
-                        if (error.sessionExpired) return wait("Sign in again to back up")
-                        failed++
-                    } catch (error: Exception) {
-                        failed++
                     }
                 }
-                done++
-                status.update { it.copy(done = done, failed = failed) }
             }
+            stop?.let { return wait(it) }
             status.update { BackupStatus(failed = failed, finishedAt = System.currentTimeMillis()) }
         } catch (error: CancellationException) {
             throw error
