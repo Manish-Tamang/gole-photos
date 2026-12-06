@@ -7,6 +7,7 @@ import { errorMessage, formatBytes, formatDate, formatDuration } from '#/lib/for
 import { capturedAt, decryptFile, isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
 import { cachedFull, loadFull, preloadFull, stopProgress } from '#/lib/vault/full-cache'
 import { saveBlob } from '#/lib/vault/save'
+import { openVideoStream, prepareStreaming, type VideoStream } from '#/lib/vault/stream'
 import { dateFromName } from '#/lib/vault/dates'
 import { albumsOf } from '#/lib/views'
 import { Menu } from '#/components/ui/menu'
@@ -54,6 +55,10 @@ export function PhotoViewer({ photos, index, onIndex, onClose, actions }: PhotoV
       document.body.style.overflow = overflow
     }
   }, [index, hasPrev, hasNext, onIndex, onClose])
+
+  useEffect(() => {
+    prepareStreaming()
+  }, [])
 
   useEffect(() => {
     preloadFull(photos[index + 1])
@@ -165,21 +170,37 @@ function Stage({ photo }: { photo: DecryptedItem }) {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [slow, setSlow] = useState(false)
+  const [streaming, setStreaming] = useState(false)
+  const [streamFailed, setStreamFailed] = useState(false)
   const { width, height } = photo.meta
 
   useEffect(() => {
     if (video) {
       const controller = new AbortController()
       let next: string | null = null
-      decryptFile(current.current, (done, total) => setProgress(done / total), controller.signal)
-        .then((blob) => {
-          if (controller.signal.aborted) return
-          next = URL.createObjectURL(blob)
-          setUrl(next)
+      let stream: VideoStream | null = null
+      const decryptWhole = () =>
+        decryptFile(current.current, (done, total) => setProgress(done / total), controller.signal)
+          .then((blob) => {
+            if (controller.signal.aborted) return
+            next = URL.createObjectURL(blob)
+            setUrl(next)
+          })
+          .catch((err) => !controller.signal.aborted && setError(errorMessage(err, 'Could not decrypt this file')))
+      if (streamFailed) {
+        void decryptWhole()
+      } else {
+        void openVideoStream(current.current).then((opened) => {
+          if (controller.signal.aborted) return opened?.close()
+          if (!opened) return decryptWhole()
+          stream = opened
+          setStreaming(true)
+          setUrl(opened.url)
         })
-        .catch((err) => !controller.signal.aborted && setError(errorMessage(err, 'Could not decrypt this file')))
+      }
       return () => {
         controller.abort()
+        stream?.close()
         if (next) URL.revokeObjectURL(next)
       }
     }
@@ -192,7 +213,7 @@ function Stage({ photo }: { photo: DecryptedItem }) {
       active = false
       stopProgress(id, onProgress)
     }
-  }, [id, video])
+  }, [id, video, streamFailed])
 
   useEffect(() => {
     if (url) return
@@ -217,7 +238,15 @@ function Stage({ photo }: { photo: DecryptedItem }) {
             src={url}
             poster={thumbnail}
             box={box}
-            onError={() => setError('This browser cannot play this video format. Download it to watch.')}
+            onError={() => {
+              if (streaming && !streamFailed) {
+                setStreaming(false)
+                setStreamFailed(true)
+                setUrl(null)
+                return
+              }
+              setError('This browser cannot play this video format. Download it to watch.')
+            }}
           />
         </div>
       ) : url ? (

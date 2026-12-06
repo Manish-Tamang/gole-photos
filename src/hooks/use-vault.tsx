@@ -5,6 +5,7 @@ import { deriveKeys, exportPassphraseMasterKey, importMasterKey } from '#/lib/cr
 import type { KdfParams, Sealed } from '#/lib/protocol'
 import { getVaultKey, moveVaultKey } from '#/server/functions/vault'
 import { clearFullCache } from '#/lib/vault/full-cache'
+import { clearStreams } from '#/lib/vault/stream'
 import { clearThumbnailCache } from './use-thumbnail'
 
 type MoveKeyInput = { passphrase: string; kdf: KdfParams; wrappedKey: Sealed }
@@ -49,6 +50,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(async () => {
     clearThumbnailCache()
     clearFullCache()
+    clearStreams()
     setMasterKey(null)
     await router.invalidate()
   }, [router])

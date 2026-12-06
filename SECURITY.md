@@ -26,6 +26,8 @@ Not protected against, by design:
 - **Asset listing on a public dataset:** anyone with the project ID and dataset name can list and download the encrypted blobs, but not decrypt them.
 - **A malicious server operator** serving modified JavaScript. Self-host it.
 
+Video playback on the web goes through a same-origin service worker (`/stream-sw.js`). The page hands it the item's non-extractable file key, and it downloads and decrypts only the chunks the player asks for, keeping a few of them in memory. Nothing decrypted is written to disk or the HTTP cache.
+
 ## Format specification (v1)
 
 The protocol labels, Sanity document IDs and storage names use the prefix `encript`, the project's original name. They are part of the stored format and stay the same so existing vaults keep working.
