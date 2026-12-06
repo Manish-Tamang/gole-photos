@@ -27,6 +27,16 @@ export async function decryptThumbnail({ item, fileKey }: DecryptedItem, signal?
   return new Blob([await openBytes(fileKey, sealed, aad.thumb(item.id))], { type: 'image/webp' })
 }
 
+export function normalizeFlags(flags: ItemFlags): ItemFlags {
+  const next: ItemFlags = { ...flags, favorite: flags.favorite === true }
+  if (next.archived !== true) delete next.archived
+  if (typeof next.trashedAt !== 'number') delete next.trashedAt
+  const albums = Array.isArray(next.albums) ? [...new Set(next.albums.filter((name) => typeof name === 'string' && name.trim()))] : []
+  if (albums.length) next.albums = albums
+  else delete next.albums
+  return next
+}
+
 export async function sealFlags({ item, fileKey }: DecryptedItem, flags: ItemFlags) {
   return sealJson(fileKey, flags, aad.flags(item.id))
 }

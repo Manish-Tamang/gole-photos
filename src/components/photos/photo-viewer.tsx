@@ -7,20 +7,34 @@ import { cn } from '#/lib/cn'
 import { errorMessage, formatBytes, formatDate, formatDuration } from '#/lib/format'
 import { capturedAt, decryptFile, isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
 import { saveBlob } from '#/lib/vault/save'
+import { dateFromName } from '#/lib/vault/dates'
+import { albumsOf } from '#/lib/views'
+import { Menu } from '#/components/ui/menu'
 import { IconButton } from '#/components/ui/icon-button'
 import { Progress } from '#/components/ui/progress'
 import { VideoPlayer } from './video-player'
+
+export type ViewerActions = {
+  inBin: boolean
+  inAlbum: boolean
+  onFavorite: (photo: DecryptedItem, favorite: boolean) => void
+  onBin: (photo: DecryptedItem) => void
+  onRestore: (photo: DecryptedItem) => void
+  onDeleteForever: (photo: DecryptedItem) => void
+  onArchive: (photo: DecryptedItem, archived: boolean) => void
+  onAddToAlbum: (photo: DecryptedItem) => void
+  onRemoveFromAlbum: (photo: DecryptedItem) => void
+}
 
 type PhotoViewerProps = {
   photos: DecryptedItem[]
   index: number
   onIndex: (index: number) => void
   onClose: () => void
-  onDelete: (photo: DecryptedItem) => void
-  onFavorite: (photo: DecryptedItem, favorite: boolean) => void
+  actions: ViewerActions
 }
 
-export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavorite }: PhotoViewerProps) {
+export function PhotoViewer({ photos, index, onIndex, onClose, actions }: PhotoViewerProps) {
   const photo = photos[index]
   const [showInfo, setShowInfo] = useState(false)
   const hasPrev = index > 0
@@ -44,6 +58,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
 
   if (!photo) return null
   const favorite = photo.flags.favorite
+  const archived = photo.flags.archived === true
 
   return (
     <div role="dialog" aria-modal="true" aria-label={photo.meta.name} className="fixed inset-0 z-40 flex bg-black text-white">
@@ -57,18 +72,49 @@ export function PhotoViewer({ photos, index, onIndex, onClose, onDelete, onFavor
             <IconButton label="Info" tone="overlay" onClick={() => setShowInfo((value) => !value)} aria-pressed={showInfo}>
               <Icon name="info" className="size-5" />
             </IconButton>
-            <IconButton
-              label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              tone="overlay"
-              aria-pressed={favorite}
-              onClick={() => onFavorite(photo, !favorite)}
-            >
-              <Icon name={favorite ? 'star_fill' : 'star'} className="size-5" />
-            </IconButton>
-            <DownloadButton photo={photo} />
-            <IconButton label="Delete" tone="overlay" onClick={() => onDelete(photo)}>
-              <Icon name="delete" className="size-5" />
-            </IconButton>
+            {actions.inBin ? (
+              <>
+                <IconButton label="Restore" tone="overlay" onClick={() => actions.onRestore(photo)}>
+                  <Icon name="restore_from_trash" className="size-5" />
+                </IconButton>
+                <IconButton label="Delete forever" tone="overlay" onClick={() => actions.onDeleteForever(photo)}>
+                  <Icon name="delete_forever" className="size-5" />
+                </IconButton>
+              </>
+            ) : (
+              <>
+                <IconButton
+                  label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                  tone="overlay"
+                  aria-pressed={favorite}
+                  onClick={() => actions.onFavorite(photo, !favorite)}
+                >
+                  <Icon name={favorite ? 'star_fill' : 'star'} className="size-5" />
+                </IconButton>
+                <DownloadButton photo={photo} />
+                <IconButton label="Move to bin" tone="overlay" onClick={() => actions.onBin(photo)}>
+                  <Icon name="delete" className="size-5" />
+                </IconButton>
+                <Menu
+                  trigger={({ toggle }) => (
+                    <IconButton label="More" tone="overlay" onClick={toggle}>
+                      <Icon name="more_vert" className="size-5" />
+                    </IconButton>
+                  )}
+                  items={[
+                    { label: 'Add to album', icon: <Icon name="photo_album" className="size-5" />, onSelect: () => actions.onAddToAlbum(photo) },
+                    {
+                      label: archived ? 'Unarchive' : 'Archive',
+                      icon: <Icon name={archived ? 'unarchive' : 'archive'} className="size-5" />,
+                      onSelect: () => actions.onArchive(photo, !archived),
+                    },
+                    ...(actions.inAlbum
+                      ? [{ label: 'Remove from album', icon: <Icon name="close" className="size-5" />, onSelect: () => actions.onRemoveFromAlbum(photo) }]
+                      : []),
+                  ]}
+                />
+              </>
+            )}
           </div>
         </div>
         {hasPrev ? (
@@ -174,13 +220,21 @@ function DownloadButton({ photo }: { photo: DecryptedItem }) {
 
 function InfoPanel({ photo, onClose }: { photo: DecryptedItem; onClose: () => void }) {
   const { meta, item } = photo
+  const source = meta.takenAt ? null : dateFromName(meta.name) !== null ? 'from the file name' : 'from the file'
   const rows: Array<[string, string]> = [
-    [meta.takenAt ? 'Taken' : 'Date', formatDate(capturedAt(photo))],
+    [meta.takenAt ? 'Taken' : 'Date', `${formatDate(capturedAt(photo))}${source ? ` (${source})` : ''}`],
     ['Name', meta.name],
   ]
-  if (meta.width && meta.height) rows.push(['Dimensions', `${meta.width} × ${meta.height}`])
+  if (meta.width && meta.height) {
+    const megapixels = isVideo(photo) ? '' : ` · ${((meta.width * meta.height) / 1e6).toFixed(1)} MP`
+    rows.push(['Dimensions', `${meta.width} × ${meta.height}${megapixels}`])
+  }
   if (meta.duration) rows.push(['Length', formatDuration(meta.duration)])
   rows.push(['Size', formatBytes(meta.size)], ['Type', meta.type], ['Backed up', formatDate(item.createdAt)])
+  const albums = albumsOf(photo)
+  if (albums.length) rows.push(['Albums', albums.join(', ')])
+  if (photo.flags.archived === true) rows.push(['Archived', 'Hidden from Photos'])
+  if (typeof photo.flags.trashedAt === 'number') rows.push(['In bin since', formatDate(photo.flags.trashedAt)])
 
   return (
     <aside className="w-[360px] shrink-0 overflow-y-auto bg-panel p-6 text-ink max-md:absolute max-md:inset-0 max-md:w-full">

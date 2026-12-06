@@ -3,17 +3,22 @@ import { Icon, type IconName } from '#/components/ui/icon'
 import { cn } from '#/lib/cn'
 import type { View } from '#/lib/views'
 
-const items: Array<{ view: View; label: string; icon: IconName; activeIcon: IconName }> = [
+const items: Array<{ view: View; label: string; icon: IconName; activeIcon: IconName; also?: View[] }> = [
   { view: 'photos', label: 'Photos', icon: 'image', activeIcon: 'image_fill' },
   { view: 'favorites', label: 'Favorites', icon: 'star', activeIcon: 'star_fill' },
-  { view: 'videos', label: 'Videos', icon: 'play_circle', activeIcon: 'play_circle_fill' },
+  { view: 'videos', label: 'Videos', icon: 'movie', activeIcon: 'movie_fill' },
+  { view: 'albums', label: 'Albums', icon: 'photo_album', activeIcon: 'photo_album_fill', also: ['album'] },
+  { view: 'recent', label: 'Recently added', icon: 'history', activeIcon: 'history_fill' },
+  { view: 'screenshots', label: 'Screenshots', icon: 'photo_library', activeIcon: 'photo_library_fill' },
+  { view: 'archive', label: 'Archive', icon: 'archive', activeIcon: 'archive_fill' },
+  { view: 'bin', label: 'Bin', icon: 'delete', activeIcon: 'delete_fill' },
 ]
 
 export function Nav({ view, layout }: { view: View; layout: 'vertical' | 'horizontal' }) {
   return (
     <nav className={layout === 'vertical' ? 'grid gap-0.5' : 'flex gap-2 overflow-x-auto px-4 pb-3'}>
-      {items.map(({ view: target, label, icon, activeIcon }) => {
-        const active = target === view
+      {items.map(({ view: target, label, icon, activeIcon, also }) => {
+        const active = target === view || Boolean(also?.includes(view))
         return (
           <Link
             key={target}

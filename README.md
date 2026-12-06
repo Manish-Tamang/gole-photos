@@ -19,15 +19,15 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue?style=flat-square"></a>
 </p>
 
-Photos and videos are encrypted in your browser before upload and stored as ciphertext in [Sanity](https://www.sanity.io) assets. You sign in with Google, and only the email addresses you allow can open the library.
+Photos and videos are encrypted in your browser before upload and stored as ciphertext in [Sanity](https://www.sanity.io) assets. The item records (wrapped keys and sealed metadata) live in Supabase. You sign in with Google, and only the email addresses you allow can open the library.
 
 ## Features
 
-- **100 GB free.** Sanity's Free plan includes 100 GB of asset storage and 100 GB of bandwidth a month, with no card needed. Each photo or video uses one of its 10,000 documents.
+- **100 GB free.** Sanity's Free plan includes 100 GB of asset storage and 100 GB of bandwidth a month, with no card needed. Only encrypted files go to Sanity and item records live in Supabase, so the library uses no Sanity documents and the 10,000-document limit doesn't apply.
 - **Google sign-in, no passphrase.** [Better Auth](https://www.better-auth.com) with Google, limited to an email allowlist. Sessions and the library key live in [Supabase](https://supabase.com).
 - **Encrypted at rest.** A random AES-256-GCM key per file, wrapped by a library key. Sanity and anyone with an asset URL only see random bytes.
 - **Photos and videos.** Up to 2 GB per file, uploaded in 3 MiB encrypted chunks, played with Mux Player (tracking off).
-- **Familiar library.** Justified-rows timeline by capture date (EXIF and MP4 headers), memories, favorites, videos, multi-select and a full-screen viewer.
+- **Familiar library.** Justified-rows timeline by capture date (EXIF, MP4 headers, or the file name for WhatsApp-style files), memories, favorites, videos, albums, archive, a bin, recently added, a storage view sorted by size, multi-select and a full-screen viewer. The web and Android apps share the same encrypted flags, so changes show up on both.
 - **Light and dark.** Follows your system theme.
 
 ## Quick start
@@ -60,6 +60,8 @@ pnpm install && pnpm dev
 | `VAULT_KEY_SECRET` | 32 random bytes as base64url. Wraps the library key. **Back it up: lose it and the library can't be opened.** |
 
 Generate each secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+
+Upgrading a library that keeps its item records in Sanity documents? Run `node --env-file=.env scripts/move-items-to-supabase.mjs` once before deploying. It copies the records and checks them, never deletes anything in Sanity, and is safe to run again. Run it once more after the deploy to pick up anything changed in between.
 
 The first sign-in creates the library key. If the library was made with an older passphrase version, you enter that passphrase once and the key moves to Supabase.
 

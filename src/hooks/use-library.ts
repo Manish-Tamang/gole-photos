@@ -1,13 +1,25 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '#/lib/format'
-import { SESSION_EXPIRED, type VaultItem } from '#/lib/protocol'
-import { capturedAt, openItem, sealFlags, type DecryptedItem } from '#/lib/vault/decrypt'
+import { SESSION_EXPIRED, type ItemFlags, type VaultItem } from '#/lib/protocol'
+import { capturedAt, normalizeFlags, openItem, sealFlags, type DecryptedItem } from '#/lib/vault/decrypt'
+import { albumsOf, cleanAlbumName } from '#/lib/views'
 import { deleteItem, listItems, setItemFlags } from '#/server/functions/items'
 import { forgetThumbnail } from './use-thumbnail'
 import { useVault } from './use-vault'
 
 const byCaptureDate = (a: DecryptedItem, b: DecryptedItem) =>
   capturedAt(b) - capturedAt(a) || (a.meta.name < b.meta.name ? 1 : a.meta.name > b.meta.name ? -1 : 0)
+
+const sameFlags = (a: ItemFlags, b: ItemFlags) => JSON.stringify(normalizeFlags(a)) === JSON.stringify(normalizeFlags(b))
+
+async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<void>) {
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) await run(items[next++]!)
+    }),
+  )
+}
 
 async function openAll(items: VaultItem[], masterKey: CryptoKey) {
   const results = await Promise.allSettled(items.map((item) => openItem(item, masterKey)))
@@ -26,6 +38,8 @@ export function useLibrary(masterKey: CryptoKey) {
   const [failed, setFailed] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const latest = useRef<DecryptedItem[]>([])
+  latest.current = photos
 
   const handleError = useCallback(
     (err: unknown, fallback: string) => {
@@ -96,24 +110,114 @@ export function useLibrary(masterKey: CryptoKey) {
     [handleError],
   )
 
-  const setFavorite = useCallback(
-    async (photo: DecryptedItem, favorite: boolean) => {
-      const flags = { ...photo.flags, favorite }
-      const sealed = await sealFlags(photo, flags)
-      setPhotos((current) =>
-        current.map((entry) =>
-          entry.item.id === photo.item.id ? { ...entry, flags, item: { ...entry.item, flags: sealed } } : entry,
-        ),
-      )
-      try {
-        await setItemFlags({ data: { id: photo.item.id, flags: sealed } })
-      } catch (err) {
-        setPhotos((current) => current.map((entry) => (entry.item.id === photo.item.id ? photo : entry)))
-        handleError(err, 'Could not update favorite')
+  const updateFlags = useCallback(
+    async (ids: Iterable<string>, update: (flags: ItemFlags) => ItemFlags, fallback: string) => {
+      const wanted = new Set(ids)
+      const targets = latest.current.filter((photo) => wanted.has(photo.item.id))
+      const changes: Array<{ before: DecryptedItem; after: DecryptedItem }> = []
+      for (const photo of targets) {
+        const flags = normalizeFlags(update(photo.flags))
+        if (sameFlags(flags, photo.flags)) continue
+        const sealed = await sealFlags(photo, flags)
+        changes.push({ before: photo, after: { ...photo, flags, item: { ...photo.item, flags: sealed } } })
+      }
+      if (!changes.length) return
+      const optimistic = new Map(changes.map(({ after }) => [after.item.id, after]))
+      setPhotos((current) => current.map((entry) => optimistic.get(entry.item.id) ?? entry))
+      const failed = new Map<string, DecryptedItem>()
+      let lastError: unknown = null
+      await inBatches(changes, 4, async ({ before, after }) => {
+        try {
+          await setItemFlags({ data: { id: after.item.id, flags: after.item.flags! } })
+        } catch (err) {
+          failed.set(before.item.id, before)
+          lastError = err
+        }
+      })
+      if (failed.size) {
+        setPhotos((current) => current.map((entry) => failed.get(entry.item.id) ?? entry))
+        handleError(lastError, fallback)
+        throw lastError
       }
     },
     [handleError],
   )
 
-  return { photos, failed, loading, error, add, remove, setFavorite }
+  const setFavorite = useCallback(
+    (ids: Iterable<string>, favorite: boolean) => updateFlags(ids, (flags) => ({ ...flags, favorite }), 'Could not update favorites'),
+    [updateFlags],
+  )
+
+  const setArchived = useCallback(
+    (ids: Iterable<string>, archived: boolean) => updateFlags(ids, (flags) => ({ ...flags, archived }), 'Could not update archive'),
+    [updateFlags],
+  )
+
+  const moveToBin = useCallback(
+    (ids: Iterable<string>) => {
+      const now = Date.now()
+      return updateFlags(ids, (flags) => ({ ...flags, trashedAt: now }), 'Could not move to bin')
+    },
+    [updateFlags],
+  )
+
+  const restore = useCallback(
+    (ids: Iterable<string>) => updateFlags(ids, (flags) => ({ ...flags, trashedAt: null }), 'Could not restore'),
+    [updateFlags],
+  )
+
+  const addToAlbum = useCallback(
+    async (ids: Iterable<string>, album: string) => {
+      const name = cleanAlbumName(album)
+      if (!name) return
+      await updateFlags(ids, (flags) => ({ ...flags, albums: [...(flags.albums ?? []), name] }), 'Could not add to album')
+    },
+    [updateFlags],
+  )
+
+  const removeFromAlbum = useCallback(
+    (ids: Iterable<string>, album: string) =>
+      updateFlags(ids, (flags) => ({ ...flags, albums: (flags.albums ?? []).filter((name) => name !== album) }), 'Could not remove from album'),
+    [updateFlags],
+  )
+
+  const renameAlbum = useCallback(
+    async (from: string, to: string) => {
+      const name = cleanAlbumName(to)
+      if (!name || name === from) return
+      const members = latest.current.filter((photo) => albumsOf(photo).includes(from)).map((photo) => photo.item.id)
+      await updateFlags(
+        members,
+        (flags) => ({ ...flags, albums: (flags.albums ?? []).map((entry) => (entry === from ? name : entry)) }),
+        'Could not rename album',
+      )
+    },
+    [updateFlags],
+  )
+
+  const deleteAlbum = useCallback(
+    (album: string) =>
+      removeFromAlbum(
+        latest.current.filter((photo) => albumsOf(photo).includes(album)).map((photo) => photo.item.id),
+        album,
+      ),
+    [removeFromAlbum],
+  )
+
+  return {
+    photos,
+    failed,
+    loading,
+    error,
+    add,
+    remove,
+    setFavorite,
+    setArchived,
+    moveToBin,
+    restore,
+    addToAlbum,
+    removeFromAlbum,
+    renameAlbum,
+    deleteAlbum,
+  }
 }

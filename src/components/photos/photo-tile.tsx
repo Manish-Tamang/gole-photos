@@ -12,9 +12,10 @@ type PhotoTileProps = {
   selecting: boolean
   onOpen: (photo: DecryptedItem) => void
   onToggle: (id: string) => void
+  badge?: string | null
 }
 
-export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, onOpen, onToggle }: PhotoTileProps) {
+export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, onOpen, onToggle, badge }: PhotoTileProps) {
   const ref = useRef<HTMLDivElement>(null)
   const visible = useInView(ref)
   const url = useThumbnail(photo, visible)
@@ -54,7 +55,11 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
           <Icon name="play_arrow_fill" className="size-4" />
         </span>
       ) : null}
-      {photo.flags.favorite ? (
+      {badge ? (
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-scrim/70 to-transparent px-2 pt-6 pb-1.5 text-[12px] font-medium text-white tabular-nums">
+          {badge}
+        </span>
+      ) : photo.flags.favorite ? (
         <Icon name="star_fill" className="pointer-events-none absolute bottom-2 left-2 size-4 text-white drop-shadow" />
       ) : null}
       <button

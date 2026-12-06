@@ -1,65 +1,92 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useLibrary } from '#/hooks/use-library'
 import { useSelection } from '#/hooks/use-selection'
 import { useUploads } from '#/hooks/use-uploads'
 import { useVault } from '#/hooks/use-vault'
-import { errorMessage } from '#/lib/format'
+import { errorMessage, formatBytes, formatDate } from '#/lib/format'
 import { buildMemories } from '#/lib/memories'
 import { isHidden, type DecryptedItem } from '#/lib/vault/decrypt'
 import { downloadPhotos } from '#/lib/vault/save'
-import { filterView, type View } from '#/lib/views'
+import { albumsOf, filterView, listAlbums, storageOf, VIEW_INFO, type View } from '#/lib/views'
+import { Button } from '#/components/ui/button'
 import { ConfirmDialog } from '#/components/ui/confirm-dialog'
+import { Icon } from '#/components/ui/icon'
+import { IconButton } from '#/components/ui/icon-button'
+import { Menu } from '#/components/ui/menu'
 import { Notice } from '#/components/ui/notice'
 import { Spinner } from '#/components/ui/spinner'
+import { AddPhotosDialog, AlbumNameDialog, AlbumPickerDialog } from './album-dialogs'
+import { AlbumsView } from './albums-view'
 import { AppHeader } from './app-header'
 import { DropOverlay } from './drop-overlay'
 import { EmptyState } from './empty-state'
 import { MemoriesRow } from './memories-row'
 import { Nav } from './nav'
-import { PhotoViewer } from './photo-viewer'
+import { PhotoViewer, type ViewerActions } from './photo-viewer'
 import { SelectionBar } from './selection-bar'
 import { Sidebar } from './sidebar'
+import { StorageView } from './storage-view'
 import { Timeline } from './timeline'
 import { UploadPanel } from './upload-panel'
 
 type ViewerState = { ids: string[]; index: number }
 
-const VIEW_TITLES: Record<View, string | null> = { photos: null, favorites: 'Favorites', videos: 'Videos' }
+type Confirm = { kind: 'forever'; photos: DecryptedItem[] } | { kind: 'empty' } | { kind: 'album' }
 
-export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: View }) {
+type AlbumDialog = { kind: 'pick'; ids: string[] } | { kind: 'new' } | { kind: 'rename' } | { kind: 'add' }
+
+const sizeBadge = (photo: DecryptedItem) => formatBytes(photo.meta.size)
+const binBadge = (photo: DecryptedItem) =>
+  typeof photo.flags.trashedAt === 'number' ? `Deleted ${formatDate(photo.flags.trashedAt).split(',')[0]}` : null
+
+export function PhotosApp({ masterKey, view, album }: { masterKey: CryptoKey; view: View; album?: string }) {
   const { signOut } = useVault()
+  const navigate = useNavigate()
   const library = useLibrary(masterKey)
   const uploads = useUploads(masterKey, library.add)
   const selection = useSelection()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
   const [viewer, setViewer] = useState<ViewerState | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<DecryptedItem[] | null>(null)
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [albumDialog, setAlbumDialog] = useState<AlbumDialog | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const { clear } = selection
 
+  useEffect(() => {
+    clear()
+    setViewer(null)
+  }, [view, album, clear])
+
+  const inView = useMemo(() => filterView(library.photos, view, album), [library.photos, view, album])
+  const visible = useMemo(
+    () => (deferredQuery ? inView.filter((photo) => photo.meta.name.toLowerCase().includes(deferredQuery)) : inView),
+    [inView, deferredQuery],
+  )
+  const visibleIds = useMemo(() => new Set(visible.map((photo) => photo.item.id)), [visible])
   const byId = useMemo(() => new Map(library.photos.map((photo) => [photo.item.id, photo])), [library.photos])
-
-  const visible = useMemo(() => {
-    const inView = filterView(library.photos, view)
-    return deferredQuery ? inView.filter((photo) => photo.meta.name.toLowerCase().includes(deferredQuery)) : inView
-  }, [library.photos, view, deferredQuery])
+  const albums = useMemo(() => listAlbums(library.photos), [library.photos])
+  const storage = useMemo(() => storageOf(library.photos), [library.photos])
 
   const memories = useMemo(
     () => (view === 'photos' && !deferredQuery ? buildMemories(library.photos.filter((photo) => !isHidden(photo))) : []),
     [library.photos, view, deferredQuery],
   )
 
-  const totalBytes = useMemo(() => library.photos.reduce((sum, photo) => sum + photo.meta.size, 0), [library.photos])
-
-  const selectedPhotos = useMemo(
-    () => library.photos.filter((photo) => selection.selected.has(photo.item.id)),
-    [library.photos, selection.selected],
-  )
+  const selectedPhotos = useMemo(() => visible.filter((photo) => selection.selected.has(photo.item.id)), [visible, selection.selected])
+  const selectedIds = useMemo(() => selectedPhotos.map((photo) => photo.item.id), [selectedPhotos])
 
   const viewerPhotos = useMemo(
-    () => (viewer ? viewer.ids.map((id) => byId.get(id)).filter((photo): photo is DecryptedItem => Boolean(photo)) : []),
-    [viewer, byId],
+    () =>
+      viewer
+        ? viewer.ids
+            .filter((id) => visibleIds.has(id))
+            .map((id) => byId.get(id))
+            .filter((photo): photo is DecryptedItem => Boolean(photo))
+        : [],
+    [viewer, byId, visibleIds],
   )
 
   const openPhoto = useCallback(
@@ -71,11 +98,12 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
     [],
   )
 
-  async function run(action: () => Promise<void>, fallback: string) {
+  async function run(action: () => Promise<void>, fallback: string, done?: () => void) {
     setBusy(true)
     setActionError(null)
     try {
       await action()
+      done?.()
     } catch (err) {
       setActionError(errorMessage(err, fallback))
     } finally {
@@ -83,38 +111,53 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
     }
   }
 
-  const allFavorite = selectedPhotos.length > 0 && selectedPhotos.every((photo) => photo.flags.favorite)
+  const finish = () => selection.clear()
 
-  async function confirmDelete() {
-    if (!pendingDelete) return
-    const ids = pendingDelete.map((photo) => photo.item.id)
+  async function deleteForever(photos: DecryptedItem[]) {
+    const ids = photos.map((photo) => photo.item.id)
     await library.remove(ids)
     selection.setMany(ids, false)
-    setViewer((current) => {
-      if (!current) return null
-      const gone = new Set(ids)
-      const remaining = current.ids.filter((id) => !gone.has(id))
-      return remaining.length ? { ids: remaining, index: Math.min(current.index, remaining.length - 1) } : null
-    })
   }
 
-  const title = VIEW_TITLES[view]
+  const allFavorite = selectedPhotos.length > 0 && selectedPhotos.every((photo) => photo.flags.favorite)
+  const allArchived = selectedPhotos.length > 0 && selectedPhotos.every((photo) => photo.flags.archived === true)
+  const info = VIEW_INFO[view]
+  const title = view === 'album' ? album ?? 'Album' : info.title
+  const albumMissing = view === 'album' && album !== undefined && !library.loading && !albums.some((entry) => entry.name === album)
+
+  const viewerActions: ViewerActions = {
+    inBin: view === 'bin',
+    inAlbum: view === 'album',
+    onFavorite: (photo, favorite) => void run(() => library.setFavorite([photo.item.id], favorite), 'Could not update favorites'),
+    onBin: (photo) => void run(() => library.moveToBin([photo.item.id]), 'Could not move to bin'),
+    onRestore: (photo) => void run(() => library.restore([photo.item.id]), 'Could not restore'),
+    onDeleteForever: (photo) => setConfirm({ kind: 'forever', photos: [photo] }),
+    onArchive: (photo, archived) => void run(() => library.setArchived([photo.item.id], archived), 'Could not update archive'),
+    onAddToAlbum: (photo) => setAlbumDialog({ kind: 'pick', ids: [photo.item.id] }),
+    onRemoveFromAlbum: (photo) => album && void run(() => library.removeFromAlbum([photo.item.id], album), 'Could not remove from album'),
+  }
+
+  const showGrid = view !== 'albums' && view !== 'storage'
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
       {selection.active ? (
         <SelectionBar
-          count={selection.selected.size}
+          count={selectedPhotos.length}
           busy={busy}
+          inBin={view === 'bin'}
+          inAlbum={view === 'album'}
           allFavorite={allFavorite}
+          allArchived={allArchived}
           onClear={selection.clear}
-          onFavorite={() =>
-            run(async () => {
-              for (const photo of selectedPhotos) await library.setFavorite(photo, !allFavorite)
-            }, 'Could not update favorites')
-          }
+          onFavorite={() => run(() => library.setFavorite(selectedIds, !allFavorite), 'Could not update favorites')}
+          onAddToAlbum={() => setAlbumDialog({ kind: 'pick', ids: selectedIds })}
           onDownload={() => run(() => downloadPhotos(selectedPhotos), 'Download failed')}
-          onDelete={() => setPendingDelete(selectedPhotos)}
+          onArchive={() => run(() => library.setArchived(selectedIds, !allArchived), 'Could not update archive', finish)}
+          onRemoveFromAlbum={() => album && run(() => library.removeFromAlbum(selectedIds, album), 'Could not remove from album', finish)}
+          onBin={() => run(() => library.moveToBin(selectedIds), 'Could not move to bin', finish)}
+          onRestore={() => run(() => library.restore(selectedIds), 'Could not restore', finish)}
+          onDeleteForever={() => setConfirm({ kind: 'forever', photos: selectedPhotos })}
         />
       ) : (
         <AppHeader query={query} onQuery={setQuery} onFiles={uploads.add} onSignOut={signOut} />
@@ -125,7 +168,7 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar view={view} count={library.photos.length} bytes={totalBytes} />
+        <Sidebar view={view} count={library.photos.length} storage={storage} />
         <main className="mx-2 mb-2 min-w-0 flex-1 overflow-y-auto rounded-[28px] bg-panel px-4 pt-6 pb-24 sm:px-6 lg:mr-4 lg:mb-4 lg:ml-0">
           <div className="grid gap-3 empty:hidden">
             {library.error ? <Notice tone="danger">{library.error}</Notice> : null}
@@ -137,17 +180,94 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
             ) : null}
           </div>
 
-          {title ? <h1 className="mb-6 text-[28px] font-normal">{title}</h1> : null}
+          {title ? (
+            <div className="mb-6 flex flex-wrap items-center gap-3">
+              {view === 'album' ? (
+                <IconButton label="All albums" onClick={() => navigate({ to: '/', search: { view: 'albums' } })}>
+                  <Icon name="arrow_back" className="size-5" />
+                </IconButton>
+              ) : null}
+              <div className="min-w-0">
+                <h1 className="truncate text-[28px] font-normal">{title}</h1>
+                {showGrid && inView.length ? (
+                  <p className="text-[13px] text-muted">
+                    {inView.length} {inView.length === 1 ? 'item' : 'items'}
+                  </p>
+                ) : null}
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                {view === 'album' && album ? (
+                  <Button variant="secondary" size="sm" onClick={() => setAlbumDialog({ kind: 'add' })}>
+                    <Icon name="add" className="size-4" />
+                    Add photos
+                  </Button>
+                ) : null}
+                {view === 'album' && album && !albumMissing ? (
+                  <>
+                    <Menu
+                      trigger={({ toggle }) => (
+                        <IconButton label="Album options" onClick={toggle}>
+                          <Icon name="more_vert" className="size-5" />
+                        </IconButton>
+                      )}
+                      items={[
+                        { label: 'Rename album', icon: <Icon name="edit" className="size-5" />, onSelect: () => setAlbumDialog({ kind: 'rename' }) },
+                        { label: 'Delete album', icon: <Icon name="delete" className="size-5" />, onSelect: () => setConfirm({ kind: 'album' }) },
+                      ]}
+                    />
+                  </>
+                ) : null}
+                {view === 'albums' ? (
+                  <Button size="sm" onClick={() => setAlbumDialog({ kind: 'new' })}>
+                    <Icon name="add" className="size-4" />
+                    New album
+                  </Button>
+                ) : null}
+                {view === 'bin' && inView.length ? (
+                  <Button variant="secondary" size="sm" onClick={() => setConfirm({ kind: 'empty' })}>
+                    Empty bin
+                  </Button>
+                ) : null}
+                {view === 'largest' || view === 'smallest' ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => navigate({ to: '/', search: { view: view === 'largest' ? 'smallest' : 'largest' } })}
+                  >
+                    {view === 'largest' ? 'Smallest first' : 'Largest first'}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {view === 'bin' && inView.length ? (
+            <p className="mb-6 text-sm text-muted">Items stay in the bin until you restore them or delete them forever. They still use storage.</p>
+          ) : null}
+          {view === 'archive' && inView.length ? (
+            <p className="mb-6 text-sm text-muted">Archived items are hidden from Photos but stay in albums and search.</p>
+          ) : null}
 
           <MemoriesRow memories={memories} onOpen={openMemory} />
 
-          {visible.length ? (
+          {view === 'albums' ? (
+            <AlbumsView albums={albums} onNew={() => setAlbumDialog({ kind: 'new' })} />
+          ) : view === 'storage' ? (
+            <StorageView
+              storage={storage}
+              largest={filterView(library.photos, 'largest')[0]?.meta.size ?? null}
+              videos={summarize(filterView(library.photos, 'videos'))}
+              screenshots={summarize(filterView(library.photos, 'screenshots'))}
+            />
+          ) : visible.length ? (
             <Timeline
               photos={visible}
               selected={selection.selected}
               onOpen={openPhoto}
               onToggle={selection.toggle}
               onSelectMany={selection.setMany}
+              grouping={info.grouping}
+              badge={view === 'largest' || view === 'smallest' ? sizeBadge : view === 'bin' ? binBadge : undefined}
             />
           ) : library.loading ? null : (
             <EmptyState view={view} searching={deferredQuery.length > 0} />
@@ -168,22 +288,85 @@ export function PhotosApp({ masterKey, view }: { masterKey: CryptoKey; view: Vie
           index={Math.min(viewer.index, viewerPhotos.length - 1)}
           onIndex={(index) => setViewer((current) => (current ? { ...current, index } : current))}
           onClose={() => setViewer(null)}
-          onDelete={(photo) => setPendingDelete([photo])}
-          onFavorite={library.setFavorite}
+          actions={viewerActions}
         />
       ) : null}
 
       <ConfirmDialog
-        open={pendingDelete !== null}
-        title={pendingDelete && pendingDelete.length > 1 ? `Delete ${pendingDelete.length} items?` : 'Delete this item?'}
-        description="The encrypted files are removed from Sanity. This cannot be undone."
-        confirmLabel="Delete"
-        onConfirm={confirmDelete}
-        onClose={() => setPendingDelete(null)}
+        open={confirm !== null}
+        title={
+          confirm?.kind === 'empty'
+            ? 'Empty the bin?'
+            : confirm?.kind === 'album'
+              ? 'Delete this album?'
+              : confirm && confirm.photos.length > 1
+                ? `Delete ${confirm.photos.length} items forever?`
+                : 'Delete forever?'
+        }
+        description={
+          confirm?.kind === 'album'
+            ? 'The album is removed. Its photos and videos stay in your library.'
+            : 'The encrypted files are removed from Sanity. This cannot be undone.'
+        }
+        confirmLabel={confirm?.kind === 'album' ? 'Delete album' : confirm?.kind === 'empty' ? 'Empty bin' : 'Delete forever'}
+        onConfirm={async () => {
+          if (!confirm) return
+          if (confirm.kind === 'album') {
+            if (album) await library.deleteAlbum(album)
+            await navigate({ to: '/', search: { view: 'albums' } })
+          } else {
+            await deleteForever(confirm.kind === 'empty' ? filterView(library.photos, 'bin') : confirm.photos)
+          }
+        }}
+        onClose={() => setConfirm(null)}
       />
+
+      <AlbumPickerDialog
+        open={albumDialog?.kind === 'pick'}
+        albums={albums}
+        onClose={() => setAlbumDialog(null)}
+        onPick={(name) => {
+          const ids = albumDialog?.kind === 'pick' ? albumDialog.ids : []
+          setAlbumDialog(null)
+          void run(() => library.addToAlbum(ids, name), 'Could not add to album', finish)
+        }}
+      />
+      <AlbumNameDialog
+        open={albumDialog?.kind === 'new' || albumDialog?.kind === 'rename'}
+        title={albumDialog?.kind === 'rename' ? 'Rename album' : 'New album'}
+        initial={albumDialog?.kind === 'rename' ? album ?? '' : ''}
+        taken={albums.map((entry) => entry.name)}
+        onClose={() => setAlbumDialog(null)}
+        onDone={(name) => {
+          if (albumDialog?.kind === 'rename' && album) {
+            setAlbumDialog(null)
+            void run(
+              () => library.renameAlbum(album, name),
+              'Could not rename album',
+              () => void navigate({ to: '/', search: { view: 'album', album: name } }),
+            )
+          } else {
+            setAlbumDialog({ kind: 'add' })
+            void navigate({ to: '/', search: { view: 'album', album: name } })
+          }
+        }}
+      />
+      {view === 'album' && album ? (
+        <AddPhotosDialog
+          open={albumDialog?.kind === 'add'}
+          album={album}
+          photos={library.photos.filter((photo) => !isHidden(photo) && !albumsOf(photo).includes(album))}
+          onClose={() => setAlbumDialog(null)}
+          onAdd={(ids) => library.addToAlbum(ids, album)}
+        />
+      ) : null}
 
       <UploadPanel tasks={uploads.tasks} onClear={uploads.clearFinished} />
       <DropOverlay onFiles={uploads.add} />
     </div>
   )
+}
+
+function summarize(photos: DecryptedItem[]) {
+  return { count: photos.length, bytes: photos.reduce((sum, photo) => sum + photo.meta.size, 0) }
 }

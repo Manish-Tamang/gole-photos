@@ -11,13 +11,14 @@ import { errorMessage } from '#/lib/format'
 import { parseView, type View } from '#/lib/views'
 import { getVaultStatus } from '#/server/functions/vault'
 
-type HomeSearch = { view?: View; error?: string }
+type HomeSearch = { view?: View; album?: string; error?: string }
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>): HomeSearch => {
     const view = parseView(search.view)
     const error = typeof search.error === 'string' ? search.error : undefined
-    return { ...(view === 'photos' ? {} : { view }), ...(error ? { error } : {}) }
+    const album = view === 'album' && typeof search.album === 'string' ? search.album.slice(0, 80) : undefined
+    return { ...(view === 'photos' ? {} : { view }), ...(album ? { album } : {}), ...(error ? { error } : {}) }
   },
   loader: () => getVaultStatus(),
   component: Home,
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/')({
 
 function Home() {
   const status = Route.useLoaderData()
-  const { view = 'photos', error } = Route.useSearch()
+  const { view = 'photos', album, error } = Route.useSearch()
   const { masterKey, load } = useVault()
   const [loadError, setLoadError] = useState<string | null>(null)
   const ready = status.user !== null && status.key === 'ready'
@@ -44,7 +45,7 @@ function Home() {
     )
   }
 
-  if (masterKey) return <PhotosApp masterKey={masterKey} view={view} />
+  if (masterKey) return <PhotosApp masterKey={masterKey} view={view} album={album} />
 
   if (status.key === 'move') {
     return (

@@ -1,4 +1,5 @@
-import { capturedAt, type DecryptedItem } from '#/lib/vault/decrypt'
+import type { DecryptedItem } from '#/lib/vault/decrypt'
+import { groupTime, type Grouping } from '#/lib/views'
 
 export type DayGroup = { key: string; label: string; photos: DecryptedItem[] }
 export type MonthGroup = { key: string; label: string; days: DayGroup[] }
@@ -26,11 +27,11 @@ function monthLabel(date: Date, now: Date): string {
   }).format(date)
 }
 
-export function groupByMonth(photos: DecryptedItem[]): MonthGroup[] {
+export function groupByMonth(photos: DecryptedItem[], grouping: Grouping = 'captured'): MonthGroup[] {
   const now = new Date()
   const months: MonthGroup[] = []
   for (const photo of photos) {
-    const date = new Date(capturedAt(photo))
+    const date = new Date(groupTime(photo, grouping))
     const monthKey = `${date.getFullYear()}-${date.getMonth()}`
     const dayKey = `${monthKey}-${date.getDate()}`
     let month = months.at(-1)
