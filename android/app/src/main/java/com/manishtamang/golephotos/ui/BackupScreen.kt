@@ -1,7 +1,10 @@
 package com.manishtamang.golephotos.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.manishtamang.golephotos.GoleViewModel
@@ -97,11 +101,18 @@ fun BackupScreen(vm: GoleViewModel) {
         }
     }
 
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askNotifications = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
     fun toggle(on: Boolean) {
         if (on && access == MediaAccess.None) {
-            permission.launch(DeviceMedia.permissions)
+            permission.launch(
+                if (askNotifications) DeviceMedia.permissions + Manifest.permission.POST_NOTIFICATIONS else DeviceMedia.permissions,
+            )
             Toast.makeText(context, "Check the count below, then turn backup on", Toast.LENGTH_LONG).show()
         } else {
+            if (on && askNotifications) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             vm.setBackup(on)
         }
     }
