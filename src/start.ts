@@ -1,5 +1,6 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from '@tanstack/react-start'
 import { contentSecurityPolicy, staticSecurityHeaders } from '#/server/security.server'
+import { uploadUrl } from '#/server/upload-ticket.server'
 
 const csrfMiddleware = createCsrfMiddleware({
   filter: ({ request }) => request.method !== 'GET' && request.method !== 'HEAD' && request.headers.has('cookie'),
@@ -21,7 +22,8 @@ const securityHeadersMiddleware = createMiddleware().server(async ({ next }) => 
   const result = await next({ context: { nonce } })
   const headers: Record<string, string> = {}
   if (process.env.NODE_ENV === 'production') {
-    headers['Content-Security-Policy'] = contentSecurityPolicy(nonce, 'https://cdn.sanity.io')
+    const upload = uploadUrl()
+    headers['Content-Security-Policy'] = contentSecurityPolicy(nonce, 'https://cdn.sanity.io', upload ? new URL(upload).origin : null)
     Object.assign(headers, staticSecurityHeaders)
   }
   if (!result.response.headers.has('Cache-Control')) headers['Cache-Control'] = 'no-store'

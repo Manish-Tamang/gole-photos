@@ -17,6 +17,7 @@ import { Route as ApiMobileDiscardRouteImport } from './routes/api/mobile/discar
 import { Route as ApiMobileItemsRouteImport } from './routes/api/mobile/items'
 import { Route as ApiMobileKeyRouteImport } from './routes/api/mobile/key'
 import { Route as ApiMobileMeRouteImport } from './routes/api/mobile/me'
+import { Route as ApiMobileUploadTicketRouteImport } from './routes/api/mobile/upload-ticket'
 import { Route as ApiMobileItemsIdRouteImport } from './routes/api/mobile/items/$id'
 import { Route as ApiMobileItemsIdFlagsRouteImport } from './routes/api/mobile/items/$id/flags'
 
@@ -60,6 +61,11 @@ const ApiMobileMeRoute = ApiMobileMeRouteImport.update({
   path: '/api/mobile/me',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileUploadTicketRoute = ApiMobileUploadTicketRouteImport.update({
+  id: '/api/mobile/upload-ticket',
+  path: '/api/mobile/upload-ticket',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileItemsIdRoute = ApiMobileItemsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
   '/api/mobile/key': typeof ApiMobileKeyRoute
   '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/upload-ticket': typeof ApiMobileUploadTicketRoute
   '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
   '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
   '/api/mobile/key': typeof ApiMobileKeyRoute
   '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/upload-ticket': typeof ApiMobileUploadTicketRoute
   '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
   '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/api/mobile/items': typeof ApiMobileItemsRouteWithChildren
   '/api/mobile/key': typeof ApiMobileKeyRoute
   '/api/mobile/me': typeof ApiMobileMeRoute
+  '/api/mobile/upload-ticket': typeof ApiMobileUploadTicketRoute
   '/api/mobile/items/$id': typeof ApiMobileItemsIdRouteWithChildren
   '/api/mobile/items/$id/flags': typeof ApiMobileItemsIdFlagsRoute
 }
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/api/mobile/items'
     | '/api/mobile/key'
     | '/api/mobile/me'
+    | '/api/mobile/upload-ticket'
     | '/api/mobile/items/$id'
     | '/api/mobile/items/$id/flags'
   fileRoutesByTo: FileRoutesByTo
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/api/mobile/items'
     | '/api/mobile/key'
     | '/api/mobile/me'
+    | '/api/mobile/upload-ticket'
     | '/api/mobile/items/$id'
     | '/api/mobile/items/$id/flags'
   id:
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/api/mobile/items'
     | '/api/mobile/key'
     | '/api/mobile/me'
+    | '/api/mobile/upload-ticket'
     | '/api/mobile/items/$id'
     | '/api/mobile/items/$id/flags'
   fileRoutesById: FileRoutesById
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   ApiMobileItemsRoute: typeof ApiMobileItemsRouteWithChildren
   ApiMobileKeyRoute: typeof ApiMobileKeyRoute
   ApiMobileMeRoute: typeof ApiMobileMeRoute
+  ApiMobileUploadTicketRoute: typeof ApiMobileUploadTicketRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -216,6 +229,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileMeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/upload-ticket': {
+      id: '/api/mobile/upload-ticket'
+      path: '/api/mobile/upload-ticket'
+      fullPath: '/api/mobile/upload-ticket'
+      preLoaderRoute: typeof ApiMobileUploadTicketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/items/$id': {
       id: '/api/mobile/items/$id'
       path: '/$id'
@@ -265,6 +285,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileItemsRoute: ApiMobileItemsRouteWithChildren,
   ApiMobileKeyRoute: ApiMobileKeyRoute,
   ApiMobileMeRoute: ApiMobileMeRoute,
+  ApiMobileUploadTicketRoute: ApiMobileUploadTicketRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

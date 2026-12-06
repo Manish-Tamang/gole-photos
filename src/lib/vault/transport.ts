@@ -1,4 +1,4 @@
-import { discardAssets } from '#/server/functions/items'
+import { discardAssets, getUploadTicket } from '#/server/functions/items'
 
 class RetryableError extends Error {}
 
@@ -23,14 +23,40 @@ export function uploadBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal)
   )
 }
 
-async function sendBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<string> {
-  const response = await fetch('/api/blob', {
+type Ticket = { url: string | null; ticket: string | null; expiresAt: number }
+
+let ticket: Promise<Ticket> | null = null
+
+function currentTicket(refresh = false): Promise<Ticket> {
+  if (refresh) ticket = null
+  ticket ??= getUploadTicket().catch((error: unknown) => {
+    ticket = null
+    throw error
+  })
+  return ticket.then((value) => {
+    if (value.expiresAt - Date.now() > 5 * 60 * 1000) return value
+    ticket = null
+    return currentTicket()
+  })
+}
+
+async function sendBlob(bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal, refreshed = false): Promise<string> {
+  const upload = await currentTicket().catch((): Ticket => ({ url: null, ticket: null, expiresAt: 0 }))
+  const direct = upload.url !== null && upload.ticket !== null
+  const response = await fetch(direct ? upload.url! : '/api/blob', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      ...(direct ? { Authorization: `Bearer ${upload.ticket}` } : {}),
+    },
     body: bytes,
-    credentials: 'same-origin',
+    credentials: direct ? 'omit' : 'same-origin',
     signal,
   })
+  if (direct && response.status === 401 && !refreshed) {
+    await currentTicket(true)
+    return sendBlob(bytes, signal, true)
+  }
   const body = (await response.json().catch(() => ({}))) as { assetId?: string; error?: string }
   if (response.status === 429 || response.status >= 500) {
     throw new RetryableError(body.error ?? `Upload failed (${response.status})`)

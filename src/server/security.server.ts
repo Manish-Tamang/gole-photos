@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 
-export function contentSecurityPolicy(nonce: string, sanityCdn: string): string {
+export function contentSecurityPolicy(nonce: string, sanityCdn: string, uploadOrigin: string | null = null): string {
   return [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
@@ -8,7 +8,7 @@ export function contentSecurityPolicy(nonce: string, sanityCdn: string): string 
     `img-src 'self' blob: data: https://*.googleusercontent.com`,
     `media-src 'self' blob:`,
     `font-src 'self'`,
-    `connect-src 'self' ${sanityCdn}`,
+    `connect-src 'self' ${sanityCdn}${uploadOrigin ? ` ${uploadOrigin}` : ''}`,
     `worker-src 'self' blob:`,
     `object-src 'none'`,
     `base-uri 'none'`,

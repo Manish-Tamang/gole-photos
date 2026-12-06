@@ -1,0 +1,8 @@
+name = "gole-photos-upload"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+SANITY_API_VERSION = "2024-01-01"
+ALLOWED_ORIGINS = "https://golephotos.vercel.app,http://localhost:3000"

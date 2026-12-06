@@ -75,6 +75,21 @@ The app builds with [Nitro](https://nitro.build), so it runs on Vercel, Netlify,
 
 Uploads go in 3 MiB encrypted chunks, which stay under Vercel's 4.5 MB request limit. The login rate limiter is in memory, so each serverless instance counts on its own.
 
+### Upload Worker (optional)
+
+Every upload byte sent to a Vercel function counts as Fast Origin Transfer, which the Hobby plan caps at 10 GB. `upload-worker/` is a Cloudflare Worker that takes encrypted chunks straight from the clients and forwards them to Sanity, so only a small signed ticket request reaches the server. Without it, uploads go through `/api/blob` as before.
+
+```bash
+cd upload-worker
+npx wrangler deploy
+npx wrangler secret put SANITY_PROJECT_ID
+npx wrangler secret put SANITY_DATASET
+npx wrangler secret put SANITY_TOKEN
+npx wrangler secret put TICKET_KEY
+```
+
+`TICKET_KEY` is HMAC-SHA256 of `gole-photos/upload-ticket/v1` keyed with the decoded `VAULT_KEY_SECRET`, as base64url, so the Worker never sees the vault secret. Set `UPLOAD_URL` on the server to the Worker URL, and add your site to `ALLOWED_ORIGINS` in `upload-worker/wrangler.toml`.
+
 ## Android app
 
 A native Kotlin and Jetpack Compose app lives in [`android/`](android). The release APK is about 1.6 MB. It signs in with Google through the system account picker and decrypts on the phone with the same format as the web app. It backs up the camera folder (and any folders you choose) automatically in the background, and adds albums, archive, a bin, a storage view and a date scrubber.

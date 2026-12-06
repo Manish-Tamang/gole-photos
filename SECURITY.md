@@ -26,6 +26,8 @@ Not protected against, by design:
 - **Asset listing on a public dataset:** anyone with the project ID and dataset name can list and download the encrypted blobs, but not decrypt them.
 - **A malicious server operator** serving modified JavaScript. Self-host it.
 
+Uploads can go through a Cloudflare Worker (`upload-worker/`) instead of the server. It accepts only blobs with the encrypted format header and a valid ticket signed by the server, which expires after an hour. It holds a Sanity write token and a ticket key derived from `VAULT_KEY_SECRET`, never the secret itself, so it can store ciphertext but can't decrypt anything.
+
 Video playback on the web goes through a same-origin service worker (`/stream-sw.js`). The page hands it the item's non-extractable file key, and it downloads and decrypts only the chunks the player asks for, keeping a few of them in memory. Nothing decrypted is written to disk or the HTTP cache.
 
 ## Format specification (v1)
