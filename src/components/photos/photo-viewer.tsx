@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '#/components/ui/icon'
 import { useElementSize } from '#/hooks/use-element-size'
-import { useObjectUrl } from '#/hooks/use-object-url'
 import { useThumbnail } from '#/hooks/use-thumbnail'
 import { cn } from '#/lib/cn'
 import { errorMessage, formatBytes, formatDate, formatDuration } from '#/lib/format'
 import { capturedAt, decryptFile, isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
+import { cachedFull, loadFull, preloadFull, stopProgress } from '#/lib/vault/full-cache'
 import { saveBlob } from '#/lib/vault/save'
 import { dateFromName } from '#/lib/vault/dates'
 import { albumsOf } from '#/lib/views'
 import { Menu } from '#/components/ui/menu'
 import { IconButton } from '#/components/ui/icon-button'
-import { Progress } from '#/components/ui/progress'
 import { VideoPlayer } from './video-player'
 
 export type ViewerActions = {
@@ -55,6 +54,11 @@ export function PhotoViewer({ photos, index, onIndex, onClose, actions }: PhotoV
       document.body.style.overflow = overflow
     }
   }, [index, hasPrev, hasNext, onIndex, onClose])
+
+  useEffect(() => {
+    preloadFull(photos[index + 1])
+    preloadFull(photos[index - 1])
+  }, [photos, index])
 
   if (!photo) return null
   const favorite = photo.flags.favorite
@@ -152,47 +156,119 @@ function Stage({ photo }: { photo: DecryptedItem }) {
   const ref = useRef<HTMLDivElement>(null)
   const container = useElementSize(ref)
   const thumbnail = useThumbnail(photo, true)
-  const [blob, setBlob] = useState<Blob | null>(null)
+  const video = isVideo(photo)
+  const id = photo.item.id
+  const [url, setUrl] = useState<string | null>(() => (video ? null : cachedFull(id)))
+  const [shown, setShown] = useState(false)
+  const current = useRef(photo)
+  current.current = photo
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const url = useObjectUrl(blob)
-  const video = isVideo(photo)
+  const [slow, setSlow] = useState(false)
   const { width, height } = photo.meta
 
   useEffect(() => {
-    const controller = new AbortController()
-    decryptFile(photo, (done, total) => setProgress(done / total), controller.signal)
-      .then((result) => !controller.signal.aborted && setBlob(result))
-      .catch((err) => !controller.signal.aborted && setError(errorMessage(err, 'Could not decrypt this file')))
-    return () => controller.abort()
-  }, [photo])
+    if (video) {
+      const controller = new AbortController()
+      let next: string | null = null
+      decryptFile(current.current, (done, total) => setProgress(done / total), controller.signal)
+        .then((blob) => {
+          if (controller.signal.aborted) return
+          next = URL.createObjectURL(blob)
+          setUrl(next)
+        })
+        .catch((err) => !controller.signal.aborted && setError(errorMessage(err, 'Could not decrypt this file')))
+      return () => {
+        controller.abort()
+        if (next) URL.revokeObjectURL(next)
+      }
+    }
+    let active = true
+    const onProgress = (value: number) => active && setProgress(value)
+    loadFull(current.current, onProgress)
+      .then((result) => active && setUrl(result))
+      .catch((err) => active && setError(errorMessage(err, 'Could not decrypt this file')))
+    return () => {
+      active = false
+      stopProgress(id, onProgress)
+    }
+  }, [id, video])
+
+  useEffect(() => {
+    if (url) return
+    const timer = window.setTimeout(() => setSlow(true), 600)
+    return () => window.clearTimeout(timer)
+  }, [url])
 
   const box =
     width && height && container.width && container.height
       ? fit(width, height, container.width, container.height)
       : undefined
-  const mediaClass = cn('object-contain', !box && 'max-h-full max-w-full')
+  const mediaClass = cn('absolute object-contain', !box && 'max-h-full max-w-full')
 
   return (
     <div ref={ref} className="absolute inset-0 flex items-center justify-center overflow-hidden">
+      {thumbnail && (video || !(shown && url)) ? (
+        <img src={thumbnail} alt="" aria-hidden style={box} className={mediaClass} draggable={false} />
+      ) : null}
       {video && url ? (
-        <VideoPlayer
-          src={url}
-          poster={thumbnail}
-          box={box}
-          onError={() => setError('This browser cannot play this video format. Download it to watch.')}
-        />
-      ) : url ? (
-        <img src={url} alt={photo.meta.name} style={box} className={mediaClass} draggable={false} />
-      ) : thumbnail ? (
-        <img src={thumbnail} alt="" aria-hidden style={box} className={cn(mediaClass, 'blur-md brightness-90')} draggable={false} />
-      ) : null}
-      {!url || error ? (
-        <div className="absolute bottom-8 left-1/2 grid w-60 -translate-x-1/2 gap-2 rounded-xl bg-scrim/60 px-4 py-3 text-center text-[13px] text-white/90">
-          {error ?? `Decrypting ${video ? 'video' : 'photo'}`}
-          {error ? null : <Progress value={progress} />}
+        <div className="relative" style={box ?? { width: '100%', height: '100%' }}>
+          <VideoPlayer
+            src={url}
+            poster={thumbnail}
+            box={box}
+            onError={() => setError('This browser cannot play this video format. Download it to watch.')}
+          />
         </div>
+      ) : url ? (
+        <img
+          src={url}
+          alt={photo.meta.name}
+          style={box}
+          onLoad={() => setShown(true)}
+          className={cn(mediaClass, 'transition-opacity duration-200 ease-out', shown ? 'opacity-100' : 'opacity-0')}
+          draggable={false}
+        />
       ) : null}
+      {error ? (
+        <div className="absolute bottom-8 left-1/2 w-60 -translate-x-1/2 rounded-xl bg-scrim/60 px-4 py-3 text-center text-[13px] text-white/90">
+          {error}
+        </div>
+      ) : !url && slow ? (
+        <LoadingRing progress={progress} />
+      ) : null}
+    </div>
+  )
+}
+
+function LoadingRing({ progress }: { progress: number }) {
+  const radius = 11
+  const length = 2 * Math.PI * radius
+  const value = Math.min(1, Math.max(0, progress))
+  return (
+    <div
+      role="progressbar"
+      aria-label="Loading"
+      aria-valuenow={Math.round(value * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className="absolute bottom-10 left-1/2 grid size-10 -translate-x-1/2 animate-fade place-items-center rounded-full bg-scrim/55"
+    >
+      <svg viewBox="0 0 28 28" className={cn('size-7 -rotate-90', value === 0 && 'animate-spin')}>
+        <circle cx="14" cy="14" r={radius} fill="none" stroke="currentColor" strokeOpacity={0.25} strokeWidth={2.5} />
+        <circle
+          cx="14"
+          cy="14"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeDasharray={length}
+          strokeDashoffset={value === 0 ? length * 0.7 : length * (1 - value)}
+          className="transition-[stroke-dashoffset] duration-300"
+        />
+      </svg>
     </div>
   )
 }

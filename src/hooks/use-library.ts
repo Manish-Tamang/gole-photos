@@ -4,6 +4,7 @@ import { SESSION_EXPIRED, type ItemFlags, type VaultItem } from '#/lib/protocol'
 import { capturedAt, normalizeFlags, openItem, sealFlags, type DecryptedItem } from '#/lib/vault/decrypt'
 import { albumsOf, cleanAlbumName } from '#/lib/views'
 import { deleteItem, listItems, setItemFlags } from '#/server/functions/items'
+import { forgetFull } from '#/lib/vault/full-cache'
 import { forgetThumbnail } from './use-thumbnail'
 import { useVault } from './use-vault'
 
@@ -98,6 +99,7 @@ export function useLibrary(masterKey: CryptoKey) {
           await deleteItem({ data: { id } })
           removed.push(id)
           forgetThumbnail(id)
+          forgetFull(id)
         }
       } catch (err) {
         handleError(err, 'Could not delete')

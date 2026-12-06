@@ -1,7 +1,7 @@
-import { memo, useRef } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Icon } from '#/components/ui/icon'
 import { useInView } from '#/hooks/use-in-view'
-import { useThumbnail } from '#/hooks/use-thumbnail'
+import { peekThumbnail, useThumbnail } from '#/hooks/use-thumbnail'
 import { cn } from '#/lib/cn'
 import { formatDuration } from '#/lib/format'
 import { isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
@@ -20,6 +20,7 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
   const visible = useInView(ref)
   const url = useThumbnail(photo, visible)
   const id = photo.item.id
+  const [instant] = useState(() => peekThumbnail(id) !== null)
 
   return (
     <div
@@ -34,9 +35,14 @@ export const PhotoTile = memo(function PhotoTile({ photo, selected, selecting, o
         )}
       >
         {url ? (
-          <img src={url} alt={photo.meta.name} className="size-full object-cover" draggable={false} />
+          <img
+            src={url}
+            alt={photo.meta.name}
+            className={cn('size-full object-cover', !instant && 'animate-fade')}
+            draggable={false}
+          />
         ) : photo.item.thumb ? (
-          <div className="size-full animate-pulse bg-hover" />
+          <div className="size-full bg-hover" />
         ) : (
           <div className="grid size-full place-items-center text-muted">
             <Icon name="hide_image" className="size-5" />

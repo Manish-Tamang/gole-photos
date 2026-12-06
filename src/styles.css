@@ -66,6 +66,14 @@
 
   --radius-control: 0.75rem;
   --container-page: 1080px;
+
+  --animate-fade: fade 200ms ease-out;
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 @layer base {
