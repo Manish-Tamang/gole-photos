@@ -62,10 +62,26 @@ export async function listVaultItems(before: { createdAt: string; id: string } |
   return { items: rows.map(toItem), hasMore: rows.length === PAGE_SIZE }
 }
 
+async function missingAssets(assetIds: string[]): Promise<string[]> {
+  const missing: string[] = []
+  for (let start = 0; start < assetIds.length; start += 100) {
+    const batch = assetIds.slice(start, start + 100)
+    const documents = await sanity().getDocuments(batch)
+    batch.forEach((id, index) => {
+      if (documents[index]?._type !== 'sanity.fileAsset') missing.push(id)
+    })
+  }
+  return missing
+}
+
 async function assertAssetsExist(assetIds: string[]): Promise<void> {
-  const unique = [...new Set(assetIds)]
-  const found = await sanity().fetch<number>(`count(*[_type == "sanity.fileAsset" && _id in $ids])`, { ids: unique })
-  if (found !== unique.length) throw new HttpError(400, 'Some uploaded parts are missing')
+  let missing = [...new Set(assetIds)]
+  for (const wait of [0, 500, 1500]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+    missing = await missingAssets(missing)
+    if (missing.length === 0) return
+  }
+  throw new HttpError(400, 'Some uploaded parts are missing')
 }
 
 export async function createVaultItem(data: CreateItemInput): Promise<VaultItem> {
@@ -76,8 +92,11 @@ export async function createVaultItem(data: CreateItemInput): Promise<VaultItem>
     [data.id, data.key, data.meta, data.thumb, data.chunks],
   )
   const created = rows[0]
-  if (!created) throw new HttpError(409, 'Item already exists')
-  return toItem(created)
+  if (created) return toItem(created)
+  const { rows: existing } = await db().query<Row>(`select ${COLUMNS} from vault_items where id = $1`, [data.id])
+  const same = existing[0]
+  if (same && same.thumb === data.thumb && same.chunks.join() === data.chunks.join()) return toItem(same)
+  throw new HttpError(409, 'Item already exists')
 }
 
 export async function deleteVaultItem(itemId: string): Promise<void> {

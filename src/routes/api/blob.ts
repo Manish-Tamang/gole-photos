@@ -47,11 +47,17 @@ export const Route = createFileRoute('/api/blob')({
         if (!bytes) return json({ error: 'Blob too large or empty' }, 413)
         if (!hasMagic(bytes)) return json({ error: 'Blob is not encrypted' }, 422)
 
-        const asset = await sanity().assets.upload('file', Buffer.from(bytes), {
-          filename: `${randomUUID()}.bin`,
-          contentType: 'application/octet-stream',
-        })
-        return json({ assetId: asset._id })
+        try {
+          const asset = await sanity().assets.upload('file', Buffer.from(bytes), {
+            filename: `${randomUUID()}.bin`,
+            contentType: 'application/octet-stream',
+          })
+          return json({ assetId: asset._id })
+        } catch (error) {
+          console.error('Blob upload to Sanity failed', error)
+          const status = (error as { statusCode?: number }).statusCode
+          return json({ error: 'Storage is busy, try again' }, status === 429 ? 429 : 502)
+        }
       },
     },
   },
