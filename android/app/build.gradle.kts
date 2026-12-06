@@ -19,8 +19,8 @@ android {
         applicationId = "com.manishtamang.golephotos"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.3"
+        versionCode = 8
+        versionName = "1.4.0"
         buildConfigField("String", "SERVER_URL", "\"${project.findProperty("golephotos.serverUrl") ?: ""}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${project.findProperty("golephotos.googleWebClientId") ?: ""}\"")
     }

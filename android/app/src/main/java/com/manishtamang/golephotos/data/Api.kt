@@ -5,6 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +14,8 @@ import org.json.JSONObject
 class ApiException(val status: Int, message: String) : IOException(message) {
     val sessionExpired: Boolean get() = status == 401
 }
+
+private data class UploadTicket(val url: String?, val ticket: String?, val expiresAt: Long)
 
 data class Profile(val email: String, val name: String, val image: String?)
 
@@ -113,8 +117,48 @@ class Api(baseUrl: String, @Volatile var token: String? = null) {
         call("/api/mobile/discard", "POST", JSONObject().put("assetIds", JSONArray(assetIds)))
     }
 
-    suspend fun uploadBlob(bytes: ByteArray): String = withContext(Dispatchers.IO) {
-        val connection = connect("$base/api/blob", "POST", auth = true)
+    private val ticketLock = Mutex()
+    private var ticket: UploadTicket? = null
+
+    private suspend fun uploadTicket(refresh: Boolean): UploadTicket = ticketLock.withLock {
+        val current = ticket
+        if (!refresh && current != null && current.expiresAt - System.currentTimeMillis() > 5 * 60_000) return current
+        val json = try {
+            call("/api/mobile/upload-ticket")
+        } catch (error: ApiException) {
+            if (error.status != 404) throw error
+            JSONObject().put("url", JSONObject.NULL).put("ticket", JSONObject.NULL)
+                .put("expiresAt", System.currentTimeMillis() + 60 * 60_000)
+        }
+        UploadTicket(
+            url = if (json.isNull("url")) null else json.optString("url").takeIf { it.startsWith("https://") },
+            ticket = if (json.isNull("ticket")) null else json.optString("ticket").takeIf { it.isNotEmpty() },
+            expiresAt = json.optLong("expiresAt"),
+        ).also { ticket = it }
+    }
+
+    suspend fun uploadBlob(bytes: ByteArray): String {
+        val first = uploadTicket(refresh = false)
+        return try {
+            sendBlob(bytes, first)
+        } catch (error: ApiException) {
+            if (error.status != 401 || first.url == null) throw error
+            try {
+                sendBlob(bytes, uploadTicket(refresh = true))
+            } catch (again: ApiException) {
+                if (again.status == 401) throw ApiException(502, "The upload service refused the upload ticket")
+                throw again
+            }
+        }
+    }
+
+    private suspend fun sendBlob(bytes: ByteArray, upload: UploadTicket): String = withContext(Dispatchers.IO) {
+        val direct = upload.url != null && upload.ticket != null
+        val connection = if (direct) {
+            connect(upload.url!!, "POST", auth = false).apply { setRequestProperty("Authorization", "Bearer ${upload.ticket}") }
+        } else {
+            connect("$base/api/blob", "POST", auth = true)
+        }
         try {
             connection.send("application/octet-stream", bytes)
             connection.readJson().getString("assetId")
