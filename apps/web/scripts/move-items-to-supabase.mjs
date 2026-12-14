@@ -42,7 +42,7 @@ if (broken.length) {
 }
 
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 4 })
-await pool.query(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
+await pool.query(readFileSync(new URL('../../../supabase/schema.sql', import.meta.url), 'utf8'))
 
 const existing = new Map(
   (await pool.query('select id, updated_at from vault_items')).rows.map((row) => [row.id, row.updated_at.getTime()]),
