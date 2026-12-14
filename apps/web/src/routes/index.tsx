@@ -3,9 +3,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { MoveKeyForm } from '#/components/auth/move-key-form'
 import { SignIn } from '#/components/auth/sign-in'
 import { AppShell } from '#/components/layout/app-shell'
+import { Splash } from '#/components/layout/splash'
 import { PhotosApp } from '#/components/photos/photos-app'
 import { Notice } from '#/components/ui/notice'
-import { Spinner } from '#/components/ui/spinner'
 import { useVault } from '#/hooks/use-vault'
 import { errorMessage } from '#/lib/format'
 import { parseView, type View } from '#/lib/views'
@@ -63,9 +63,5 @@ function Home() {
     )
   }
 
-  return (
-    <div className="grid min-h-dvh place-items-center bg-surface">
-      <Spinner className="size-6 text-brand" />
-    </div>
-  )
+  return <Splash />
 }
