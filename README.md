@@ -1,4 +1,4 @@
-<p align="center"><img src="public/favicon.svg" width="88" height="88" alt="Gole Photos logo"></p>
+<p align="center"><img src="apps/web/public/favicon.svg" width="88" height="88" alt="Gole Photos logo"></p>
 
 <h1 align="center">Gole Photos</h1>
 
@@ -21,6 +21,14 @@
 
 Photos and videos are encrypted in your browser before upload and stored as ciphertext in [Sanity](https://www.sanity.io) assets. The item records (wrapped keys and sealed metadata) live in Supabase. You sign in with Google, and only the email addresses you allow can open the library.
 
+<p align="center">
+  <img src="docs/screenshots/desktop-photos.webp" alt="Web app: memories row and the timeline grouped by day">
+</p>
+<p align="center">
+  <img src="docs/screenshots/desktop-storage.webp" alt="Web app: manage storage, with photos, videos and bin sizes">
+</p>
+<p align="center"><sub>Photos are blurred for privacy.</sub></p>
+
 ## Features
 
 - **100 GB free.** Sanity's Free plan includes 100 GB of asset storage and 100 GB of bandwidth a month, with no card needed. Only encrypted files go to Sanity and item records live in Supabase, so the library uses no Sanity documents and the 10,000-document limit doesn't apply.
@@ -30,6 +38,18 @@ Photos and videos are encrypted in your browser before upload and stored as ciph
 - **Familiar library.** Justified-rows timeline by capture date (EXIF, MP4 headers, or the file name for WhatsApp-style files), memories, favorites, videos, albums, archive, a bin, recently added, a storage view sorted by size, multi-select and a full-screen viewer. The web and Android apps share the same encrypted flags, so changes show up on both.
 - **Light and dark.** Follows your system theme.
 
+## Project structure
+
+```
+apps/
+  web/          TanStack Start app: UI, server functions and the /api routes
+  android/      Native Kotlin and Jetpack Compose app
+workers/
+  upload/       Cloudflare Worker that takes encrypted uploads (optional)
+supabase/       Database schema
+docs/           Screenshots for this README
+```
+
 ## Quick start
 
 1. **Sanity.** Create a project and dataset at [sanity.io/manage](https://www.sanity.io/manage). Add an **Editor** API token, and add every origin the app runs on (e.g. `http://localhost:3000`) under **API → CORS origins**.
@@ -38,7 +58,7 @@ Photos and videos are encrypted in your browser before upload and stored as ciph
 4. Configure and run:
 
 ```bash
-cp .env.example .env
+cp apps/web/.env.example apps/web/.env
 ```
 
 ```bash
@@ -61,7 +81,7 @@ pnpm install && pnpm dev
 
 Generate each secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 
-Upgrading a library that keeps its item records in Sanity documents? Run `node --env-file=.env scripts/move-items-to-supabase.mjs` once before deploying. It copies the records and checks them, never deletes anything in Sanity, and is safe to run again. Run it once more after the deploy to pick up anything changed in between.
+Upgrading a library that keeps its item records in Sanity documents? Run `node --env-file=apps/web/.env apps/web/scripts/move-items-to-supabase.mjs` once before deploying. It copies the records and checks them, never deletes anything in Sanity, and is safe to run again. Run it once more after the deploy to pick up anything changed in between.
 
 The first sign-in creates the library key. If the library was made with an older passphrase version, you enter that passphrase once and the key moves to Supabase.
 
@@ -69,18 +89,18 @@ The first sign-in creates the library key. If the library was made with an older
 
 The app builds with [Nitro](https://nitro.build), so it runs on Vercel, Netlify, Railway, Fly or any Node 22+ server. On Vercel:
 
-1. Import the repo. The detected framework preset (Vite) is fine: Nitro writes Vercel's build output itself.
-2. Add every variable from `.env.example`. Use Supabase's **pooler** connection string for `DATABASE_URL`, because Vercel can't reach the IPv6-only direct host. Set `BETTER_AUTH_URL` to the production URL.
+1. Import the repo and set **Root Directory** to `apps/web`. The detected framework preset (Vite) is fine: Nitro writes Vercel's build output itself.
+2. Add every variable from `apps/web/.env.example`. Use Supabase's **pooler** connection string for `DATABASE_URL`, because Vercel can't reach the IPv6-only direct host. Set `BETTER_AUTH_URL` to the production URL.
 3. Add the production origin to Sanity's CORS origins, and `https://<your-domain>/api/auth/callback/google` to the Google OAuth client.
 
 Uploads go in 3 MiB encrypted chunks, which stay under Vercel's 4.5 MB request limit. The login rate limiter is in memory, so each serverless instance counts on its own.
 
 ### Upload Worker (optional)
 
-Every upload byte sent to a Vercel function counts as Fast Origin Transfer, which the Hobby plan caps at 10 GB. `upload-worker/` is a Cloudflare Worker that takes encrypted chunks straight from the clients and forwards them to Sanity, so only a small signed ticket request reaches the server. Without it, uploads go through `/api/blob` as before.
+Every upload byte sent to a Vercel function counts as Fast Origin Transfer, which the Hobby plan caps at 10 GB. `workers/upload/` is a Cloudflare Worker that takes encrypted chunks straight from the clients and forwards them to Sanity, so only a small signed ticket request reaches the server. Without it, uploads go through `/api/blob` as before.
 
 ```bash
-cd upload-worker
+cd workers/upload
 npx wrangler deploy
 npx wrangler secret put SANITY_PROJECT_ID
 npx wrangler secret put SANITY_DATASET
@@ -88,14 +108,22 @@ npx wrangler secret put SANITY_TOKEN
 npx wrangler secret put TICKET_KEY
 ```
 
-`TICKET_KEY` is HMAC-SHA256 of `gole-photos/upload-ticket/v1` keyed with the decoded `VAULT_KEY_SECRET`, as base64url, so the Worker never sees the vault secret. Set `UPLOAD_URL` on the server to the Worker URL, and add your site to `ALLOWED_ORIGINS` in `upload-worker/wrangler.toml`.
+`TICKET_KEY` is HMAC-SHA256 of `gole-photos/upload-ticket/v1` keyed with the decoded `VAULT_KEY_SECRET`, as base64url, so the Worker never sees the vault secret. Set `UPLOAD_URL` on the server to the Worker URL, and add your site to `ALLOWED_ORIGINS` in `workers/upload/wrangler.toml`.
 
 ## Android app
 
-A native Kotlin and Jetpack Compose app lives in [`android/`](android). The release APK is about 1.6 MB. It signs in with Google through the system account picker and decrypts on the phone with the same format as the web app. It backs up the camera folder (and any folders you choose) automatically in the background, and adds albums, archive, a bin, a storage view and a date scrubber.
+A native Kotlin and Jetpack Compose app lives in [`apps/android/`](apps/android). The release APK is about 1.6 MB. It signs in with Google through the system account picker and decrypts on the phone with the same format as the web app. It backs up the camera folder (and any folders you choose) automatically in the background, and adds albums, archive, a bin, a storage view and a date scrubber.
+
+<p align="center">
+  <img src="docs/screenshots/photos.jpg" width="260" alt="Photos tab: the timeline grouped by day">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/collections.jpg" width="260" alt="Collections tab: favorites, videos, archive, bin and storage use">
+</p>
+
+<p align="center"><sub>Photos are blurred for privacy.</sub></p>
 
 1. In the same Google Cloud project as the web client, create an **Android** OAuth client with package `com.manishtamang.golephotos` and your signing key's SHA-1.
-2. Build with JDK 17 and the Android SDK: `cd android && ./gradlew assembleRelease`. Put your signing details in `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
+2. Build with JDK 17 and the Android SDK: `cd apps/android && ./gradlew assembleRelease`. Put your signing details in `apps/android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
 3. Install the APK, enter your server's address and sign in. The phone has to reach the server, so use the deployed HTTPS URL.
 
 ## Security
