@@ -8,7 +8,7 @@ import { cn } from '#/lib/cn'
 import { errorMessage, formatBytes, formatDate } from '#/lib/format'
 import { buildMemories } from '#/lib/memories'
 import type { VaultUser } from '#/lib/protocol'
-import { isHidden, type DecryptedItem } from '#/lib/vault/decrypt'
+import { isHidden, isVideo, type DecryptedItem } from '#/lib/vault/decrypt'
 import { downloadPhotos } from '#/lib/vault/save'
 import { albumsOf, filterView, listAlbums, storageOf, VIEW_INFO, type View } from '#/lib/views'
 import { Button } from '#/components/ui/button'
@@ -18,6 +18,7 @@ import { IconButton } from '#/components/ui/icon-button'
 import { Menu } from '#/components/ui/menu'
 import { Notice } from '#/components/ui/notice'
 import { Spinner } from '#/components/ui/spinner'
+import { Splash } from '#/components/layout/splash'
 import { AddPhotosDialog, AlbumNameDialog, AlbumPickerDialog } from './album-dialogs'
 import { AlbumsView } from './albums-view'
 import { AppHeader } from './app-header'
@@ -35,7 +36,7 @@ import { UploadPanel } from './upload-panel'
 
 type ViewerState = { ids: string[]; index: number }
 
-type Confirm = { kind: 'forever'; photos: DecryptedItem[] } | { kind: 'empty' } | { kind: 'album' }
+type Confirm = { kind: 'bin'; photos: DecryptedItem[] } | { kind: 'forever'; photos: DecryptedItem[] } | { kind: 'empty' } | { kind: 'album' }
 
 type AlbumDialog = { kind: 'pick'; ids: string[] } | { kind: 'new' } | { kind: 'rename' } | { kind: 'add' }
 
@@ -139,7 +140,7 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
     inBin: view === 'bin',
     inAlbum: view === 'album',
     onFavorite: (photo, favorite) => void run(() => library.setFavorite([photo.item.id], favorite), 'Could not update favorites'),
-    onBin: (photo) => void run(() => library.moveToBin([photo.item.id]), 'Could not move to bin'),
+    onBin: (photo) => setConfirm({ kind: 'bin', photos: [photo] }),
     onRestore: (photo) => void run(() => library.restore([photo.item.id]), 'Could not restore'),
     onDeleteForever: (photo) => setConfirm({ kind: 'forever', photos: [photo] }),
     onArchive: (photo, archived) => void run(() => library.setArchived([photo.item.id], archived), 'Could not update archive'),
@@ -152,6 +153,8 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
   const content = useRef<HTMLDivElement>(null)
   const scrubbing = showGrid && info.grouping !== 'none' && visible.length > 0
   const [scrubberShown, setScrubberShown] = useState(false)
+
+  if (library.loading && library.photos.length === 0 && !library.error) return <Splash />
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
@@ -169,7 +172,7 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
           onDownload={() => run(() => downloadPhotos(selectedPhotos), 'Download failed')}
           onArchive={() => run(() => library.setArchived(selectedIds, !allArchived), 'Could not update archive', finish)}
           onRemoveFromAlbum={() => album && run(() => library.removeFromAlbum(selectedIds, album), 'Could not remove from album', finish)}
-          onBin={() => run(() => library.moveToBin(selectedIds), 'Could not move to bin', finish)}
+          onBin={() => setConfirm({ kind: 'bin', photos: selectedPhotos })}
           onRestore={() => run(() => library.restore(selectedIds), 'Could not restore', finish)}
           onDeleteForever={() => setConfirm({ kind: 'forever', photos: selectedPhotos })}
         />
@@ -320,24 +323,30 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
 
       <ConfirmDialog
         open={confirm !== null}
-        title={
-          confirm?.kind === 'empty'
-            ? 'Empty the bin?'
-            : confirm?.kind === 'album'
-              ? 'Delete this album?'
-              : confirm && confirm.photos.length > 1
-                ? `Delete ${confirm.photos.length} items forever?`
-                : 'Delete forever?'
-        }
+        title={confirmTitle(confirm)}
         description={
-          confirm?.kind === 'album'
-            ? 'The album is removed. Its photos and videos stay in your library.'
-            : 'The encrypted files are removed from Sanity. This cannot be undone.'
+          confirm?.kind === 'bin'
+            ? `${confirm.photos.length > 1 ? 'They stay' : 'It stays'} in the bin until you restore or delete ${confirm.photos.length > 1 ? 'them' : 'it'} forever.`
+            : confirm?.kind === 'album'
+              ? 'The album is removed. Its photos and videos stay in your library.'
+              : 'The encrypted files are removed from Sanity. This cannot be undone.'
         }
-        confirmLabel={confirm?.kind === 'album' ? 'Delete album' : confirm?.kind === 'empty' ? 'Empty bin' : 'Delete forever'}
+        confirmLabel={
+          confirm?.kind === 'bin' ? 'Move to bin' : confirm?.kind === 'album' ? 'Delete album' : confirm?.kind === 'empty' ? 'Empty bin' : 'Delete forever'
+        }
         onConfirm={async () => {
           if (!confirm) return
-          if (confirm.kind === 'album') {
+          if (confirm.kind === 'bin') {
+            const ids = confirm.photos.map((photo) => photo.item.id)
+            try {
+              await library.moveToBin(ids)
+              setActionError(null)
+              finish()
+            } catch (err) {
+              setActionError(errorMessage(err, 'Could not move to bin'))
+              throw err
+            }
+          } else if (confirm.kind === 'album') {
             if (album) await library.deleteAlbum(album)
             await navigate({ to: '/', search: { view: 'albums' } })
           } else {
@@ -391,6 +400,16 @@ export function PhotosApp({ masterKey, user, view, album }: PhotosAppProps) {
       <DropOverlay onFiles={uploads.add} />
     </div>
   )
+}
+
+function confirmTitle(confirm: Confirm | null) {
+  if (!confirm) return ''
+  if (confirm.kind === 'empty') return 'Empty the bin?'
+  if (confirm.kind === 'album') return 'Delete this album?'
+  const count = confirm.photos.length
+  const one = confirm.photos[0] && isVideo(confirm.photos[0]) ? 'video' : 'photo'
+  if (confirm.kind === 'bin') return count > 1 ? `Move ${count} items to the bin?` : `Move this ${one} to the bin?`
+  return count > 1 ? `Delete ${count} items forever?` : 'Delete forever?'
 }
 
 function summarize(photos: DecryptedItem[]) {
