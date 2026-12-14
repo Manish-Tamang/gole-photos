@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -154,6 +157,7 @@ fun PhotoGrid(
             }
         }
         if (grouping != Grouping.None) {
+            ScrollDateChip(state, grid, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
             FastScroller(state, grid, grouping, Modifier.align(Alignment.TopEnd))
         }
     }
@@ -257,6 +261,50 @@ private fun PhotoTile(
                     .clip(CircleShape)
                     .background(if (selected) MaterialTheme.colorScheme.surface else Color(0x33000000)),
             )
+        }
+    }
+}
+
+@Composable
+private fun ScrollDateChip(state: LazyGridState, grid: List<Entry>, modifier: Modifier) {
+    val labels = remember(grid) {
+        val map = HashMap<Any, String>(grid.size)
+        var current = ""
+        grid.forEach { entry ->
+            if (entry is Entry.Header) current = entry.label
+            map[entry.key] = current
+        }
+        map
+    }
+    val label by remember(labels) {
+        derivedStateOf { state.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { labels[it.key] } }
+    }
+    var shown by remember { mutableStateOf(false) }
+    val scrolling = state.isScrollInProgress
+    LaunchedEffect(scrolling) {
+        if (scrolling) {
+            shown = true
+        } else {
+            delay(1200)
+            shown = false
+        }
+    }
+    var last by remember { mutableStateOf("") }
+    LaunchedEffect(label) { label?.let { last = it } }
+    val text = label ?: last
+    AnimatedVisibility(
+        shown && state.canScrollBackward && text.isNotEmpty(),
+        enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { -it / 2 },
+        exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { -it / 2 },
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 4.dp,
+        ) {
+            Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         }
     }
 }
