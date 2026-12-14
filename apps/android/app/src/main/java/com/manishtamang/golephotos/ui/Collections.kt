@@ -251,6 +251,7 @@ fun SelectionBar(vm: GoleViewModel, route: Route, targets: List<Photo>, onDone: 
     val vault = vm.vault ?: return
     var picking by remember { mutableStateOf(false) }
     var confirmForever by remember { mutableStateOf(false) }
+    var confirmBin by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     fun finish(action: () -> Unit) {
         action()
@@ -269,7 +270,7 @@ fun SelectionBar(vm: GoleViewModel, route: Route, targets: List<Photo>, onDone: 
                     Icon(if (allFavorite) Symbols.StarFill else Symbols.Star, if (allFavorite) "Remove favorite" else "Favorite")
                 }
                 IconButton(onClick = { picking = true }) { Icon(Symbols.PhotoAlbum, "Add to album") }
-                IconButton(onClick = { finish { vm.moveToBin(targets) } }) { Icon(Symbols.Delete, "Move to bin") }
+                IconButton(onClick = { confirmBin = true }) { Icon(Symbols.Delete, "Move to bin") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Symbols.MoreVert, "More") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -309,6 +310,17 @@ fun SelectionBar(vm: GoleViewModel, route: Route, targets: List<Photo>, onDone: 
             },
         )
     }
+    if (confirmBin) {
+        MoveToBinDialog(
+            count = targets.size,
+            video = targets.singleOrNull()?.isVideo == true,
+            onDismiss = { confirmBin = false },
+            onConfirm = {
+                confirmBin = false
+                finish { vm.moveToBin(targets) }
+            },
+        )
+    }
     if (confirmForever) {
         AlertDialog(
             onDismissRequest = { confirmForever = false },
@@ -323,6 +335,26 @@ fun SelectionBar(vm: GoleViewModel, route: Route, targets: List<Photo>, onDone: 
             dismissButton = { TextButton(onClick = { confirmForever = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+fun MoveToBinDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit, video: Boolean = false) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Symbols.Delete, null) },
+        title = {
+            Text(
+                when {
+                    count > 1 -> "Move $count items to the bin?"
+                    video -> "Move this video to the bin?"
+                    else -> "Move this photo to the bin?"
+                },
+            )
+        },
+        text = { Text("${if (count > 1) "They" else "It"} will stay in the bin until you restore ${if (count > 1) "them" else "it"} or delete ${if (count > 1) "them" else "it"} forever.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Move to bin") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private fun titleOf(route: Route): String = when (route) {
