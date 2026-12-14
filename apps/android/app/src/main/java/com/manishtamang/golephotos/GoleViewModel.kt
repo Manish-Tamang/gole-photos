@@ -215,9 +215,11 @@ class GoleViewModel(application: Application) : AndroidViewModel(application) {
             phase = Phase.Opening
             try {
                 val key = client.libraryKey()
-                val profile = runCatching { client.me() }.getOrNull()
-                email = profile?.email
-                profile?.image?.let { loadAvatar(client, it) }
+                launch {
+                    val profile = runCatching { client.me() }.getOrNull() ?: return@launch
+                    email = profile.email
+                    profile.image?.let { loadAvatar(client, it) }
+                }
                 val library = Vault(client, Crypto.aesKey(key), getApplication())
                 withContext(Dispatchers.IO) { library.clearPlainFiles() }
                 api = client
