@@ -52,7 +52,7 @@ export function Timeline({ photos, selected, onOpen, onToggle, onSelectMany, gro
             const ids = day.photos.map(getKey)
             const all = ids.every((id) => selected.has(id))
             return (
-              <div key={day.key} className="group/day">
+              <div key={day.key} data-day-label={day.label} className="group/day">
                 <div className="mb-3 flex h-6 items-center gap-1.5">
                   <button
                     type="button"
