@@ -97,6 +97,7 @@ fun ViewerScreen(photos: List<Photo>, startId: String, route: Route, vault: Vaul
     val current = photos.getOrNull(pager.currentPage.coerceAtMost(photos.lastIndex))
     var chrome by remember { mutableStateOf(true) }
     var confirmForever by remember { mutableStateOf<Photo?>(null) }
+    var confirmBin by remember { mutableStateOf<Photo?>(null) }
     var info by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -207,7 +208,7 @@ fun ViewerScreen(photos: List<Photo>, startId: String, route: Route, vault: Vaul
                     }
                     BarButton(Symbols.Info, "Info") { info = true }
                     BarButton(Symbols.PhotoAlbum, "Add to") { picking = true }
-                    BarButton(Symbols.Delete, "Delete") { vm.moveToBin(listOf(photo)) }
+                    BarButton(Symbols.Delete, "Delete") { confirmBin = photo }
                 }
             }
         }
@@ -224,6 +225,17 @@ fun ViewerScreen(photos: List<Photo>, startId: String, route: Route, vault: Vaul
             onPick = { name ->
                 picking = false
                 vm.addToAlbum(listOf(current), name)
+            },
+        )
+    }
+    confirmBin?.let { photo ->
+        MoveToBinDialog(
+            count = 1,
+            video = photo.isVideo,
+            onDismiss = { confirmBin = null },
+            onConfirm = {
+                confirmBin = null
+                vm.moveToBin(listOf(photo))
             },
         )
     }
